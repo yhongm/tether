@@ -1,5 +1,7 @@
 //! Tether 入口。
 
+#![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
+
 use std::fs::OpenOptions;
 use std::path::PathBuf;
 
@@ -37,8 +39,14 @@ fn main() -> Result<()> {
     let raw_args: Vec<String> = std::env::args().collect();
     if let Some(cmd) = raw_args.get(1).map(String::as_str) {
         match cmd {
-            "render" | "view" => return run_cli_preview(cmd, &raw_args[2..]),
+            "render" | "view" => {
+                #[cfg(all(not(debug_assertions), target_os = "windows"))]
+                attach_parent_console();
+                return run_cli_preview(cmd, &raw_args[2..]);
+            }
             "--help" | "-h" => {
+                #[cfg(all(not(debug_assertions), target_os = "windows"))]
+                attach_parent_console();
                 print_usage();
                 return Ok(());
             }
@@ -47,7 +55,7 @@ fn main() -> Result<()> {
     }
 
     // ── 日志基础设施 ────────────────────────────────────────────
-    // 1. stderr（控制台默认行为，受 RUST_LOG 控制）
+    // 1. stderr（仅 Debug 构建输出到终端；Release 构建静默运行，避免刷屏）
     // 2. logs/tether-{timestamp}.log 文件（永久记录，方便事后排查卡顿/崩溃）
     let logs_dir = std::env::current_exe()
         .ok()
@@ -64,8 +72,12 @@ fn main() -> Result<()> {
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tether=debug"));
 
-    // stderr 层
-    let stderr_layer = fmt::layer().with_writer(std::io::stderr);
+    // stderr 层（Release 不输出到终端）
+    let stderr_layer = if cfg!(debug_assertions) {
+        Some(fmt::layer().with_writer(std::io::stderr))
+    } else {
+        None
+    };
 
     // 文件层（非阻塞，append 模式）
     let file = OpenOptions::new()
@@ -409,4 +421,18 @@ fn run_cli_preview(cmd: &str, args: &[String]) -> Result<()> {
     stdout.write_all(rendered.as_bytes())?;
     stdout.flush()?;
     Ok(())
+}
+
+/// Windows Release 使用 `windows_subsystem = "windows"` 避免弹出控制台黑窗；
+/// 当用户主动从终端执行 `tether render` / `view` / `--help` 时附加父进程控制台。
+#[cfg(all(not(debug_assertions), target_os = "windows"))]
+fn attach_parent_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(dw_process_id: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;
+    unsafe {
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+    }
 }
