@@ -1,0 +1,72 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/render",
+    "crates/ui",
+    "crates/app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "Cross-platform GPU-accelerated terminal manager with SSH, SFTP, native vibrancy, and built-in Markdown/Mermaid rendering."
+readme = "README.md"
+keywords = ["terminal", "ssh", "sftp", "wgpu", "mermaid"]
+categories = ["command-line-utilities", "gui"]
+
+[workspace.dependencies]
+# 窗口 + GPU
+winit = "0.30"
+wgpu = "25"
+glyphon = "0.9"
+cosmic-text = "0.14"
+
+# 终端
+vte = { version = "0.13", features = ["ansi"] }
+
+# 异步
+tokio = { version = "1", features = ["full"] }
+async-trait = "0.1"
+tokio-util = { version = "0.7", features = ["codec"] }
+bytes = "1"
+futures = "0.3"
+
+# SSH
+russh = "0.44"
+russh-keys = "0.44"
+russh-sftp = "2.3"
+
+# 序列化
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# 错误
+thiserror = "1"
+anyhow = "1"
+
+# 日志
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# 工具
+uuid = { version = "1", features = ["v4", "serde"] }
+dirs = "5"
+parking_lot = "0.12"
+bytemuck = { version = "1", features = ["derive"] }
+arboard = "3"
+unicode-width = "0.1"
+rfd = "0.15"
+window-vibrancy = "0.6"
+
+# HTTP / AI 客户端（rustls-tls，跨平台免 OpenSSL）
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# 加密
+aes-gcm = "0.10"
+argon2 = "0.5"
+rand = "0.8"
+sha2 = "0.10"

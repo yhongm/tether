@@ -1,0 +1,25 @@
+# Build & packaging artifacts
+/target
+/dist
+
+# Runtime logs & local state (never commit secrets or host configs)
+/logs
+run-*.log
+connections.toml
+master.key
+*.pfx
+*.p12
+
+# Local notes, design drafts & internal docs
+memory_*.md
+/design-demos
+/docs
+
+# Tooling / IDE caches
+/.codegraph
+/.claude
+/.cursor
+
+# OS files
+.DS_Store
+Thumbs.db

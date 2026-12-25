@@ -1,0 +1,26 @@
+[package]
+name = "tether-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tether-core = { path = "../core" }
+
+# 渲染
+wgpu = { workspace = true }
+glyphon = { workspace = true }
+cosmic-text = { workspace = true }
+
+# 错误
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# 日志
+tracing = { workspace = true }
+
+# 工具
+parking_lot = { workspace = true }
+bytemuck = { workspace = true }
+unicode-width = { workspace = true }

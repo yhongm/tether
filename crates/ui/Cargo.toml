@@ -1,0 +1,23 @@
+[package]
+name = "tether-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tether-core = { path = "../core" }
+tether-render = { path = "../render" }
+
+# 错误
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# 日志
+tracing = { workspace = true }
+
+# 工具
+parking_lot = { workspace = true }
+dirs = { workspace = true }
+unicode-width = { workspace = true }
+uuid = { workspace = true }
