@@ -5,8 +5,8 @@
 <h1 align="center">Tether</h1>
 
 <p align="center">
-  A fast, cross-platform, GPU-accelerated terminal manager written in Rust + <code>wgpu</code>.<br />
-  Local shells, SSH &amp; SFTP, native frosted glass, split panes, and built-in Markdown + Mermaid rendering.
+  A fast, cross-platform, GPU-accelerated <strong>terminal emulator</strong> and <strong>SSH / SFTP client</strong> written in Rust + <code>wgpu</code>.<br />
+  Local shells, Windows/macOS/Android SSH terminal, native frosted glass, split panes, built-in Markdown + Mermaid rendering, and Local ACP AI Agents.
 </p>
 
 <p align="center">

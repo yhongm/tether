@@ -5,8 +5,8 @@
 <h1 align="center">Tether</h1>
 
 <p align="center">
-  基于 Rust + <code>wgpu</code> 构建的跨平台 GPU 加速终端管理器。<br />
-  集成本地 Shell、SSH / SFTP、原生毛玻璃、分屏窗格，以及零依赖 Markdown + 多图 Mermaid 渲染。
+  基于 Rust + <code>wgpu</code> 构建的<strong>跨平台 GPU 加速终端模拟器</strong>与 <strong>SSH 终端 / SFTP 工具</strong>。<br />
+  支持 Windows、macOS 与 Android SSH 终端，集成本地 Shell、SSH/SFTP 客户端、原生毛玻璃、分屏窗格、零依赖 Markdown + 多图 Mermaid 预览与 AI ACP 智能体。
 </p>
 
 <p align="center">
