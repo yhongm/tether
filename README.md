@@ -14,10 +14,16 @@
 </p>
 
 <p align="center">
+  <a href="https://yhongm.github.io/tether/"><img alt="Website & Downloads" src="https://img.shields.io/badge/Website%20%26%20Downloads-GitHub%20Pages-e8a838.svg" /></a>
+  <a href="https://github.com/yhongm/tether/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/yhongm/tether?color=e8a838" /></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/rust-1.85%2B-orange.svg" />
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" />
-  <img alt="Tests" src="https://img.shields.io/badge/tests-302%20passing-brightgreen.svg" />
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-lightgrey.svg" />
+  <img alt="Tests" src="https://img.shields.io/badge/tests-317%20passing-brightgreen.svg" />
+</p>
+
+<p align="center">
+  🌐 <strong>Official Release &amp; Download Page:</strong> <a href="https://yhongm.github.io/tether/">https://yhongm.github.io/tether/</a> (Windows · macOS · Android)
 </p>
 
 ---
