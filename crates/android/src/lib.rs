@@ -698,3 +698,156 @@ pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sftpRename(
     };
     rust_to_jstring(env, &out)
 }
+
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_askAi(
+    env: *mut JNIEnv,
+    _cls: jclass,
+    provider: jstring,
+    base_url: jstring,
+    model: jstring,
+    api_key: jstring,
+    temperature_x100: jint,
+    max_tokens: jint,
+    system_prompt: jstring,
+    prompt: jstring,
+    shell_hint: jstring,
+) -> jstring {
+    let cfg = tether_core::config::AiConfig {
+        provider: jstring_to_rust(env, provider),
+        base_url: jstring_to_rust(env, base_url),
+        model: jstring_to_rust(env, model),
+        temperature: ((temperature_x100 as f32) / 100.0).clamp(0.0, 2.0),
+        max_tokens: (max_tokens.max(64) as u32).min(16384),
+        system_prompt: jstring_to_rust(env, system_prompt),
+        ..Default::default()
+    };
+    let raw_key = jstring_to_rust(env, api_key);
+    let user_prompt = jstring_to_rust(env, prompt);
+    let hint = jstring_to_rust(env, shell_hint);
+    let messages = vec![tether_core::ai::AiMessage {
+        role: "user".to_string(),
+        content: user_prompt,
+    }];
+    let res = globals().runtime.block_on(async move {
+        let key_opt = if raw_key.trim().is_empty() {
+            None
+        } else {
+            Some(raw_key.as_str())
+        };
+        tether_core::ai::ask_ai_with_key(&cfg, key_opt, &messages, &hint).await
+    });
+    let json = match res {
+        Ok(reply) => serde_json::json!({
+            "ok": true,
+            "markdown": reply.markdown,
+            "proposedCmd": reply.proposed_command,
+            "isDangerous": reply.is_dangerous,
+        }),
+        Err(err) => serde_json::json!({
+            "ok": false,
+            "error": err,
+        }),
+    };
+    rust_to_jstring(env, &json.to_string())
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_renderMermaidJson(
+    env: *mut JNIEnv,
+    _cls: jclass,
+    source: jstring,
+) -> jstring {
+    let src = jstring_to_rust(env, source);
+    let json = match tether_core::mermaid::parse_and_layout_any(&src) {
+        Ok(tether_core::mermaid::ParsedDiagram::Flowchart(diag)) => {
+            let nodes: Vec<serde_json::Value> = diag
+                .nodes
+                .iter()
+                .map(|n| {
+                    let shape = match n.shape {
+                        tether_core::mermaid::NodeShape::Rect => "rect",
+                        tether_core::mermaid::NodeShape::RoundRect => "round",
+                        tether_core::mermaid::NodeShape::Ellipse => "ellipse",
+                        tether_core::mermaid::NodeShape::Diamond => "diamond",
+                    };
+                    serde_json::json!({
+                        "id": n.id,
+                        "label": n.label,
+                        "x": n.x,
+                        "y": n.y,
+                        "w": n.width,
+                        "h": n.height,
+                        "shape": shape,
+                    })
+                })
+                .collect();
+            let edges: Vec<serde_json::Value> = diag
+                .edges
+                .iter()
+                .map(|e| {
+                    serde_json::json!({
+                        "x1": e.from_anchor.0,
+                        "y1": e.from_anchor.1,
+                        "x2": e.to_anchor.0,
+                        "y2": e.to_anchor.1,
+                        "label": e.label,
+                        "arrow": e.arrow,
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "ok": true,
+                "type": "flowchart",
+                "w": diag.canvas_w,
+                "h": diag.canvas_h,
+                "nodes": nodes,
+                "edges": edges,
+            })
+        }
+        Ok(tether_core::mermaid::ParsedDiagram::Sequence(seq)) => {
+            let participants: Vec<serde_json::Value> = seq
+                .participants
+                .iter()
+                .map(|p| {
+                    serde_json::json!({
+                        "id": p.id,
+                        "label": p.label,
+                        "x": p.x,
+                        "w": p.width,
+                    })
+                })
+                .collect();
+            let messages: Vec<serde_json::Value> = seq
+                .messages
+                .iter()
+                .map(|m| {
+                    serde_json::json!({
+                        "from": m.from_idx,
+                        "to": m.to_idx,
+                        "label": m.label,
+                        "dashed": m.dashed,
+                        "y": m.y,
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "ok": true,
+                "type": "sequence",
+                "w": seq.canvas_w,
+                "h": seq.canvas_h,
+                "headerY": seq.header_y,
+                "headerH": seq.header_h,
+                "lifelineBottomY": seq.lifeline_bottom_y,
+                "participants": participants,
+                "messages": messages,
+            })
+        }
+        Err(err) => serde_json::json!({
+            "ok": false,
+            "error": format!("{err:?}"),
+        }),
+    };
+    rust_to_jstring(env, &json.to_string())
+}

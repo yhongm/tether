@@ -38,4 +38,17 @@ public final class NativeBridge {
     public static native String sftpDelete(long handle, String remotePath, int isDir);
 
     public static native String sftpRename(long handle, String oldPath, String newPath);
+
+    public static native String askAi(
+            String provider,
+            String baseUrl,
+            String model,
+            String apiKey,
+            int temperatureX100,
+            int maxTokens,
+            String systemPrompt,
+            String prompt,
+            String shellHint);
+
+    public static native String renderMermaidJson(String source);
 }

@@ -333,6 +333,16 @@ pub async fn ask_ai(
     messages: &[AiMessage],
     shell_hint: &str,
 ) -> std::result::Result<AiReply, String> {
+    ask_ai_with_key(config, None, messages, shell_hint).await
+}
+
+/// 异步调用配置的模型，允许直接传入明文 API Key（供移动端沙箱配置调用，无需写入环境变量或磁盘密钥）。
+pub async fn ask_ai_with_key(
+    config: &AiConfig,
+    api_key_override: Option<&str>,
+    messages: &[AiMessage],
+    shell_hint: &str,
+) -> std::result::Result<AiReply, String> {
     let provider = AiProviderKind::from_str_lossy(&config.provider);
     let base_url = if config.base_url.trim().is_empty() {
         provider.default_base_url().to_string()
@@ -344,7 +354,11 @@ pub async fn ask_ai(
     } else {
         config.model.trim().to_string()
     };
-    let api_key = resolve_api_key(config);
+    let api_key = api_key_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .or_else(|| resolve_api_key(config));
     // 允许本地 Ollama 等免 Key 地址；其余云端地址缺失 Key 时提前给出清晰提示
     let is_local = base_url.contains("localhost") || base_url.contains("127.0.0.1");
     if api_key.is_none() && !is_local {

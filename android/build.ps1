@@ -1,8 +1,8 @@
 param(
     [string]$AndroidSdk = "D:\androidsdk",
     [string]$NdkVersion = "27.0.12077973",
-    [string]$BuildToolsVersion = "35.0.0",
-    [string]$PlatformVersion = "android-35",
+    [string]$BuildToolsVersion = "36.0.0",
+    [string]$PlatformVersion = "android-36",
     [string]$JavaHome = "D:\jdk-17.0.2",
     [switch]$SkipRustBuild
 )
@@ -33,6 +33,7 @@ if (-not $SkipRustBuild) {
     $env:AR_aarch64_linux_android = "$NdkBin\llvm-ar.exe"
     $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = "$NdkBin\aarch64-linux-android26-clang.cmd"
     $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_AR = "$NdkBin\llvm-ar.exe"
+    $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
     Push-Location $Root
     cargo build --release --target aarch64-linux-android -p tether-android
     if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
@@ -67,7 +68,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     -I $AndroidJar `
     --manifest "$PSScriptRoot\AndroidManifest.xml" `
     --min-sdk-version 26 `
-    --target-sdk-version 35 `
+    --target-sdk-version 36 `
     $CompiledRes
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -109,7 +110,7 @@ if (-not (Test-Path $Keystore)) {
     Write-Host "Reusing persistent keystore: $Keystore"
 }
 
-$FinalApk = "$OutDir\Tether-0.1.14-arm64-v8a.apk"
+$FinalApk = "$OutDir\Tether-0.1.16-arm64-v8a.apk"
 & "$BuildTools\apksigner.bat" sign --ks $Keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias tetherdebug --out $FinalApk $AlignedApk
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

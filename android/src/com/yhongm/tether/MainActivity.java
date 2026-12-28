@@ -125,18 +125,54 @@ public class MainActivity extends Activity {
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         titleWrap.addView(subtitle);
 
+        Button aiBtn = new Button(this);
+        aiBtn.setText("AI");
+        aiBtn.setAllCaps(false);
+        aiBtn.setTextColor(theme.accent);
+        aiBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        aiBtn.setBackground(roundBg(theme.surface, 10, theme.border, 1));
+        aiBtn.setMinWidth(0);
+        aiBtn.setMinimumWidth(0);
+        aiBtn.setMinHeight(0);
+        aiBtn.setMinimumHeight(0);
+        aiBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams aiLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        aiLp.rightMargin = dp(6);
+        aiBtn.setLayoutParams(aiLp);
+        aiBtn.setOnClickListener(v -> startActivity(new Intent(this, AiConfigActivity.class)));
+
+        Button mdBtn = new Button(this);
+        mdBtn.setText("MD");
+        mdBtn.setAllCaps(false);
+        mdBtn.setTextColor(theme.green);
+        mdBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        mdBtn.setBackground(roundBg(theme.surface, 10, theme.border, 1));
+        mdBtn.setMinWidth(0);
+        mdBtn.setMinimumWidth(0);
+        mdBtn.setMinHeight(0);
+        mdBtn.setMinimumHeight(0);
+        mdBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams mdLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mdLp.rightMargin = dp(6);
+        mdBtn.setLayoutParams(mdLp);
+        mdBtn.setOnClickListener(v -> startActivity(new Intent(this, MarkdownPreviewActivity.class)));
+
         Button themeBtn = new Button(this);
         themeBtn.setText("主题");
         themeBtn.setAllCaps(false);
         themeBtn.setTextColor(theme.accent);
-        themeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        themeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         themeBtn.setBackground(roundBg(theme.surface, 10, theme.border, 1));
         themeBtn.setMinWidth(0);
         themeBtn.setMinimumWidth(0);
-        themeBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+        themeBtn.setMinHeight(0);
+        themeBtn.setMinimumHeight(0);
+        themeBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
         LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tbLp.rightMargin = dp(8);
+        tbLp.rightMargin = dp(6);
         themeBtn.setLayoutParams(tbLp);
         themeBtn.setOnClickListener(v -> showThemePicker());
 
@@ -144,15 +180,19 @@ public class MainActivity extends Activity {
         addBtn.setText("+ SSH");
         addBtn.setAllCaps(false);
         addBtn.setTextColor(theme.bg);
-        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         addBtn.setTypeface(Typeface.DEFAULT_BOLD);
         addBtn.setBackground(roundBg(theme.accent, 10, 0, 0));
         addBtn.setMinWidth(0);
         addBtn.setMinimumWidth(0);
-        addBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        addBtn.setMinHeight(0);
+        addBtn.setMinimumHeight(0);
+        addBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
         addBtn.setOnClickListener(v -> showSshDialog(-1, null));
 
         header.addView(titleWrap);
+        header.addView(aiBtn);
+        header.addView(mdBtn);
         header.addView(themeBtn);
         header.addView(addBtn);
         root.addView(header);

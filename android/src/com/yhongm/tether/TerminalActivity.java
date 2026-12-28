@@ -259,6 +259,24 @@ public class TerminalActivity extends Activity {
         statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         topBar.addView(statusText);
 
+        Button aiBtn = new Button(this);
+        aiBtn.setText("AI");
+        aiBtn.setAllCaps(false);
+        aiBtn.setTextColor(theme.accent);
+        aiBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        aiBtn.setBackground(roundBg(COL_BTN, 6));
+        aiBtn.setMinWidth(0);
+        aiBtn.setMinimumWidth(0);
+        aiBtn.setMinHeight(0);
+        aiBtn.setMinimumHeight(0);
+        aiBtn.setPadding(dp(7), dp(4), dp(7), dp(4));
+        LinearLayout.LayoutParams aibLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        aibLp.leftMargin = dp(6);
+        aiBtn.setLayoutParams(aibLp);
+        aiBtn.setOnClickListener(v -> showAiPromptDialog());
+        topBar.addView(aiBtn);
+
         Button filesBtn = new Button(this);
         filesBtn.setText("文件");
         filesBtn.setAllCaps(false);
@@ -573,6 +591,67 @@ public class TerminalActivity extends Activity {
         if (toolbarScrollView != null) toolbarScrollView.setBackgroundColor(theme.bar);
         if (builtInKb != null) builtInKb.applyTheme(theme);
         if (termView != null) termView.invalidate();
+    }
+
+    private void showAiPromptDialog() {
+        SharedPreferences p = AiConfigActivity.prefs(this);
+        String prov = p.getString(AiConfigActivity.KEY_PROVIDER, "openai");
+        String url = p.getString(AiConfigActivity.KEY_BASE_URL, "");
+        String model = p.getString(AiConfigActivity.KEY_MODEL, "");
+        String key = p.getString(AiConfigActivity.KEY_API_KEY, "");
+        int ctxLines = p.getInt(AiConfigActivity.KEY_CTX_LINES, 50);
+        int tempX100 = Math.round(p.getFloat(AiConfigActivity.KEY_TEMP, 0.2f) * 100f);
+        int maxTok = p.getInt(AiConfigActivity.KEY_MAX_TOKENS, 2048);
+        String sys = p.getString(AiConfigActivity.KEY_SYS_PROMPT, "");
+
+        EditText et = new EditText(this);
+        et.setHint("输入问题（自动附带终端上下文），例如：分析刚才的报错");
+        et.setHintTextColor(theme.subtext);
+        et.setTextColor(theme.text);
+        et.setBackground(roundBg(theme.card, 8));
+        et.setPadding(dp(12), dp(10), dp(12), dp(10));
+        et.setMinLines(2);
+
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("AI 助手（" + prov + "）")
+                .setView(et)
+                .setPositiveButton("发送分析", (d, w) -> {
+                    String q = et.getText().toString().trim();
+                    if (q.isEmpty()) return;
+                    String ctx = ctxLines > 0 && termView != null ? termView.extractVisibleText() : "";
+                    String composed = ctx.isEmpty() ? q : ("Recent terminal output:\n```\n" + ctx + "\n```\n\nUser request:\n" + q);
+                    Toast.makeText(this, "AI 正在分析...", Toast.LENGTH_SHORT).show();
+                    new Thread(() -> {
+                        String raw = NativeBridge.askAi(prov, url, model, key, tempX100, maxTok, sys, composed, "Linux bash / sh");
+                        runOnUiThread(() -> {
+                            try {
+                                JSONObject obj = new JSONObject(raw);
+                                Intent it = new Intent(this, MarkdownPreviewActivity.class);
+                                it.putExtra(MarkdownPreviewActivity.EXTRA_SESSION_HANDLE, sessionHandle);
+                                if (obj.optBoolean("ok", false)) {
+                                    it.putExtra(MarkdownPreviewActivity.EXTRA_TITLE, "AI 分析");
+                                    it.putExtra(MarkdownPreviewActivity.EXTRA_MARKDOWN, obj.optString("markdown", ""));
+                                    String cmd = obj.optString("proposedCmd", "");
+                                    if (!cmd.isEmpty() && !"null".equals(cmd)) {
+                                        it.putExtra(MarkdownPreviewActivity.EXTRA_PROPOSED_CMD, cmd);
+                                        it.putExtra(MarkdownPreviewActivity.EXTRA_IS_DANGEROUS, obj.optBoolean("isDangerous", false));
+                                    }
+                                } else {
+                                    it.putExtra(MarkdownPreviewActivity.EXTRA_TITLE, "AI 错误");
+                                    it.putExtra(MarkdownPreviewActivity.EXTRA_MARKDOWN,
+                                            "# AI 请求失败\n\n> " + obj.optString("error", "未知错误")
+                                                    + "\n\n请在主界面点击 **AI** 按钮配置接口地址与 API Key。");
+                                }
+                                startActivity(it);
+                            } catch (Exception e) {
+                                Toast.makeText(this, "AI 响应解析失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }).start();
+                })
+                .setNeutralButton("AI 设置", (d, w) -> startActivity(new Intent(this, AiConfigActivity.class)))
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void showThemePicker() {
