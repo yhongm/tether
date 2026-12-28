@@ -2983,7 +2983,11 @@ impl ApplicationHandler for AppState {
                                 }
                             }
                             if layout.active_switch.contains(px, py) {
-                                cfg.toggle_active_backend();
+                                let mid_x = layout.active_switch.x + layout.active_switch.w * 0.5;
+                                let want_acp = px >= mid_x;
+                                if cfg.use_acp != want_acp {
+                                    cfg.toggle_active_backend();
+                                }
                             } else if layout.tab_api.contains(px, py) {
                                 cfg.set_tab(0);
                             } else if layout.tab_acp.contains(px, py) {

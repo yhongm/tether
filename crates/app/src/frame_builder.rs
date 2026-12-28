@@ -624,71 +624,79 @@ pub(crate) fn render_overlay(
                 bold: true,
                 max_width: None,
             }];
-            // 顶部右侧 Active Backend Switch 开关：API Agent <-> Local ACP
+            // 顶部右侧现代分段式切换开关：Backend  [ API | ACP ]
             {
                 let sw_r = layout.active_switch;
                 let sw_hovered = cfg.hover_btn == Some(8);
-                let active_lbl = if cfg.use_acp {
-                    "Active: ACP"
-                } else {
-                    "Active: API"
-                };
+                // 左侧低调标签 "Backend"（按等宽字宽 0.62 估算并留足 14px 间距）
+                let lbl = "Backend";
+                let lbl_w = lbl.len() as f32 * (font_size * 0.62).max(8.5);
+                texts.push(TextSpan {
+                    text: lbl.to_string(),
+                    x: sw_r.x - lbl_w - 14.0,
+                    y: sw_r.y + ((sw_r.h - font_size) * 0.42).max(2.0),
+                    color: theme.section_label,
+                    bold: false,
+                    max_width: None,
+                });
+                // 凹陷圆角轨道
+                let track_radius = sw_r.h * 0.5;
                 quads.push(Quad::panel(
                     sw_r.x,
                     sw_r.y,
                     sw_r.w,
                     sw_r.h,
-                    if cfg.use_acp {
-                        theme.tab_highlight.with_alpha(0.22)
-                    } else if sw_hovered {
-                        theme.tab_hover
-                    } else {
-                        theme.input_bg
-                    },
-                    12.0,
+                    theme.input_bg.with_alpha(0.95),
+                    track_radius,
                     1.0,
-                    if cfg.use_acp || sw_hovered {
-                        theme.tab_highlight
+                    if sw_hovered {
+                        theme.tab_highlight.with_alpha(0.85)
                     } else {
                         theme.dialog_border
                     },
                 ));
-                // 滑块圆点
-                let knob_d = sw_r.h - 8.0;
-                let knob_x = if cfg.use_acp {
-                    sw_r.x + sw_r.w - knob_d - 4.0
+                // 选中滑块胶囊（内缩 2.5px）
+                let inset = 2.5;
+                let half_w = sw_r.w * 0.5;
+                let thumb_x = if cfg.use_acp {
+                    sw_r.x + half_w
                 } else {
-                    sw_r.x + 4.0
+                    sw_r.x + inset
                 };
+                let thumb_w = half_w - inset;
+                let thumb_h = sw_r.h - inset * 2.0;
                 quads.push(Quad::rounded(
-                    knob_x,
-                    sw_r.y + 4.0,
-                    knob_d,
-                    knob_d,
-                    if cfg.use_acp {
-                        theme.tab_highlight
-                    } else {
-                        theme.section_label
-                    },
-                    knob_d * 0.5,
+                    thumb_x,
+                    sw_r.y + inset,
+                    thumb_w,
+                    thumb_h,
+                    theme.tab_highlight,
+                    thumb_h * 0.5,
                 ));
-                let tx_x = if cfg.use_acp {
-                    sw_r.x + 12.0
-                } else {
-                    sw_r.x + knob_d + 10.0
-                };
-                texts.push(TextSpan {
-                    text: active_lbl.to_string(),
-                    x: tx_x,
-                    y: sw_r.y + 4.0,
-                    color: if cfg.use_acp {
-                        theme.tab_highlight
-                    } else {
-                        theme.dialog_title
-                    },
-                    bold: cfg.use_acp,
-                    max_width: None,
-                });
+                // 左右两段文字居中对齐
+                let seg_font_w = (font_size * 0.60).max(8.0);
+                let active_text_color = Color([0.11, 0.11, 0.13, 1.0]);
+                for (is_acp_seg, seg_lbl, seg_x) in [
+                    (false, "API", sw_r.x),
+                    (true, "ACP", sw_r.x + half_w),
+                ] {
+                    let is_active = cfg.use_acp == is_acp_seg;
+                    let tw = seg_lbl.len() as f32 * seg_font_w;
+                    texts.push(TextSpan {
+                        text: seg_lbl.to_string(),
+                        x: seg_x + ((half_w - tw) * 0.5).max(4.0),
+                        y: sw_r.y + ((sw_r.h - font_size) * 0.42).max(2.0),
+                        color: if is_active {
+                            active_text_color
+                        } else if sw_hovered {
+                            theme.dialog_title
+                        } else {
+                            theme.section_label
+                        },
+                        bold: is_active,
+                        max_width: None,
+                    });
+                }
             }
             // 顶部双 Tab 栏：API Provider | Local ACP Agent
             for (tab_idx, hover_id, lbl, r) in [
@@ -1583,9 +1591,9 @@ pub(crate) fn ai_config_layout(sw: f32, sh: f32) -> AiConfigLayout {
     let panel = tether_ui::Rect::new(x, y, w, h);
     let field_w = w - pad * 2.0;
 
-    // 标题栏右侧 Active Backend Switch 开关
-    let switch_w = 166.0_f32.min((field_w * 0.42).max(140.0));
-    let active_switch = tether_ui::Rect::new(x + w - pad - switch_w, y + 11.0, switch_w, 24.0);
+    // 标题栏右侧现代分段式切换开关 [ API | ACP ]
+    let switch_w = 124.0;
+    let active_switch = tether_ui::Rect::new(x + w - pad - switch_w, y + 10.0, switch_w, 26.0);
 
     // 顶部双 Tab
     let tab_gap = 8.0;
