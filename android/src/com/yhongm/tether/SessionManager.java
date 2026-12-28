@@ -1,4 +1,4 @@
-package dev.tether.terminal;
+package com.yhongm.tether;
 
 import java.util.ArrayList;
 import java.util.List;

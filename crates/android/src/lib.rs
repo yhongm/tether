@@ -153,7 +153,7 @@ fn spawn_event_drain(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_connectSsh(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_connectSsh(
     env: *mut JNIEnv,
     _cls: jclass,
     host: jstring,
@@ -211,7 +211,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_connectSsh(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_connectSshKey(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_connectSshKey(
     env: *mut JNIEnv,
     _cls: jclass,
     host: jstring,
@@ -277,7 +277,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_connectSshKe
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_connectLocal(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_connectLocal(
     _env: *mut JNIEnv,
     _cls: jclass,
     cols: jint,
@@ -309,7 +309,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_connectLocal
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_getStatus(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_getStatus(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -330,7 +330,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_getStatus(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sendBytes(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sendBytes(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -353,7 +353,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sendBytes(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_resize(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_resize(
     _env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -378,7 +378,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_resize(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_scroll(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_scroll(
     _env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -406,7 +406,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_scroll(
 ///   Cells (rows * cols * 12 bytes):
 ///     codepoint:u32, fg_and_flags:u32 ((cell.flags << 24) | (fg & 0xFFFFFF)), bg:u32
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_snapshot(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_snapshot(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -455,7 +455,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_snapshot(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_close(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_close(
     _env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -512,7 +512,7 @@ async fn get_or_open_sftp(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpList(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sftpList(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -571,7 +571,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpList(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpDownload(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sftpDownload(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -600,7 +600,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpDownload
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpUpload(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sftpUpload(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -625,7 +625,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpUpload(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpMkdir(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sftpMkdir(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -647,7 +647,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpMkdir(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpDelete(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sftpDelete(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,
@@ -676,7 +676,7 @@ pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpDelete(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_tether_terminal_NativeBridge_sftpRename(
+pub unsafe extern "system" fn Java_com_yhongm_tether_NativeBridge_sftpRename(
     env: *mut JNIEnv,
     _cls: jclass,
     handle: jlong,

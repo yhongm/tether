@@ -1,4 +1,4 @@
-package dev.tether.terminal;
+package com.yhongm.tether;
 
 import android.content.Context;
 import android.graphics.Typeface;

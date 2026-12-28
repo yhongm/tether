@@ -5,6 +5,7 @@ const I18N = {
     nav_features: "功能特性",
     nav_downloads: "下载",
     nav_cli: "命令行与快捷键",
+    nav_privacy: "隐私协议",
     hero_title: '极速、现代的<br /><span class="accent">GPU 加速</span>跨平台终端',
     hero_subtitle:
       "基于 Rust + wgpu 构建。集成原生毛玻璃、SSH 与双栏 SFTP、内置 Markdown + Mermaid 分屏预览、本地 ACP 智能体与原生 Android 客户端。",
@@ -56,6 +57,7 @@ const I18N = {
     nav_features: "Features",
     nav_downloads: "Downloads",
     nav_cli: "CLI & Shortcuts",
+    nav_privacy: "Privacy",
     hero_title: 'A fast, modern<br /><span class="accent">GPU-accelerated</span> terminal',
     hero_subtitle:
       "Built with Rust + wgpu. Native frosted glass, SSH & dual-pane SFTP, built-in Markdown + Mermaid split preview, Local ACP AI Agents, and a native Android client.",
