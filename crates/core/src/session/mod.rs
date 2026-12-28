@@ -447,6 +447,8 @@ fn find_in_path(exe: &str) -> Option<String> {
 fn default_shell() -> String {
     if cfg!(windows) {
         "powershell.exe".to_string()
+    } else if cfg!(target_os = "android") {
+        std::env::var("SHELL").unwrap_or_else(|_| "/system/bin/sh".to_string())
     } else {
         std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string())
     }

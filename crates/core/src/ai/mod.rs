@@ -8,6 +8,14 @@
 //! - 终端 Agent 提案提取：自动从 `<tether_cmd>...</tether_cmd>` 或围栏 Shell 代码块中提取可执行命令
 //! - 高危命令护栏：`is_dangerous_command()` 标注高危操作，UI 强制红色警示与人工确认
 
+pub mod acp;
+
+pub use acp::{
+    ask_acp_agent, ask_acp_agent_with_model, build_effective_acp_args, built_in_models_for_agent,
+    discover_acp_agents, discover_acp_models, parse_session_new_models, AcpModelDiscovery,
+    DiscoveredAcpAgent, DiscoveredAcpModel,
+};
+
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};

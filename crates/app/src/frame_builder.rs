@@ -365,6 +365,30 @@ pub fn build_frame<'a>(
         popup_quads.extend(pq);
         popup_texts.extend(texts_to_spans(pt));
     }
+    if let Overlay::AiConfig(cfg) = overlay {
+        let layout = ai_config_layout(sw, window_h as f32);
+        if cfg.tab == 1 {
+            if cfg.acp_agent_dd.expanded {
+                let mut dd = cfg.acp_agent_dd.clone();
+                dd.rect = layout.acp_agent_dd;
+                let fr = dd.render_popup(theme);
+                popup_quads.extend(fr.quads);
+                popup_texts.extend(texts_to_spans(fr.texts));
+            } else if cfg.acp_model_dd.expanded {
+                let mut dd = cfg.acp_model_dd.clone();
+                dd.rect = layout.acp_model_dd;
+                let fr = dd.render_popup(theme);
+                popup_quads.extend(fr.quads);
+                popup_texts.extend(texts_to_spans(fr.texts));
+            } else if cfg.acp_thinking_dd.expanded {
+                let mut dd = cfg.acp_thinking_dd.clone();
+                dd.rect = layout.acp_thinking_dd;
+                let fr = dd.render_popup(theme);
+                popup_quads.extend(fr.quads);
+                popup_texts.extend(texts_to_spans(fr.texts));
+            }
+        }
+    }
     // 右键菜单与下拉列表同一顶层，避免被终端文字盖住
     if context_menu_visible {
         if let Some(menu_frame) = context_menu_frame {
@@ -592,59 +616,112 @@ pub(crate) fn render_overlay(
                 ),
                 Quad::rounded(x + 24.0, y + 1.0, (w - 48.0).max(0.0), 2.5, theme.tab_highlight, 1.2),
             ];
-            let mut texts = vec![
-                TextSpan {
-                    text: "AI Provider Settings".to_string(),
-                    x: x + pad,
-                    y: y + 14.0,
-                    color: theme.dialog_title,
-                    bold: true,
-                    max_width: None,
-                },
-                TextSpan {
-                    text: "Protocol (click or Space to switch)".to_string(),
-                    x: x + pad,
-                    y: y + 48.0,
-                    color: theme.section_label,
-                    bold: false,
-                    max_width: None,
-                },
-            ];
-            // 双协议切换胶囊：OpenAI Compatible / Anthropic Claude
-            for (idx, (lbl, r)) in [
-                ("OpenAI Compatible", layout.openai),
-                ("Anthropic Claude", layout.anthropic),
-            ]
-            .into_iter()
-            .enumerate()
+            let mut texts = vec![TextSpan {
+                text: "AI Provider Settings".to_string(),
+                x: x + pad,
+                y: y + 14.0,
+                color: theme.dialog_title,
+                bold: true,
+                max_width: None,
+            }];
+            // 顶部右侧 Active Backend Switch 开关：API Agent <-> Local ACP
             {
-                let active = cfg.provider_idx == idx;
-                let hovered = cfg.hover_btn == Some(idx);
-                let focus_ring = cfg.focus == 0 && active;
+                let sw_r = layout.active_switch;
+                let sw_hovered = cfg.hover_btn == Some(8);
+                let active_lbl = if cfg.use_acp {
+                    "Active: ACP"
+                } else {
+                    "Active: API"
+                };
+                quads.push(Quad::panel(
+                    sw_r.x,
+                    sw_r.y,
+                    sw_r.w,
+                    sw_r.h,
+                    if cfg.use_acp {
+                        theme.tab_highlight.with_alpha(0.22)
+                    } else if sw_hovered {
+                        theme.tab_hover
+                    } else {
+                        theme.input_bg
+                    },
+                    12.0,
+                    1.0,
+                    if cfg.use_acp || sw_hovered {
+                        theme.tab_highlight
+                    } else {
+                        theme.dialog_border
+                    },
+                ));
+                // 滑块圆点
+                let knob_d = sw_r.h - 8.0;
+                let knob_x = if cfg.use_acp {
+                    sw_r.x + sw_r.w - knob_d - 4.0
+                } else {
+                    sw_r.x + 4.0
+                };
+                quads.push(Quad::rounded(
+                    knob_x,
+                    sw_r.y + 4.0,
+                    knob_d,
+                    knob_d,
+                    if cfg.use_acp {
+                        theme.tab_highlight
+                    } else {
+                        theme.section_label
+                    },
+                    knob_d * 0.5,
+                ));
+                let tx_x = if cfg.use_acp {
+                    sw_r.x + 12.0
+                } else {
+                    sw_r.x + knob_d + 10.0
+                };
+                texts.push(TextSpan {
+                    text: active_lbl.to_string(),
+                    x: tx_x,
+                    y: sw_r.y + 4.0,
+                    color: if cfg.use_acp {
+                        theme.tab_highlight
+                    } else {
+                        theme.dialog_title
+                    },
+                    bold: cfg.use_acp,
+                    max_width: None,
+                });
+            }
+            // 顶部双 Tab 栏：API Provider | Local ACP Agent
+            for (tab_idx, hover_id, lbl, r) in [
+                (0usize, 7usize, "API Provider", layout.tab_api),
+                (1usize, 5usize, "Local ACP Agent", layout.tab_acp),
+            ] {
+                let active = cfg.tab == tab_idx;
+                let hovered = cfg.hover_btn == Some(hover_id);
                 quads.push(Quad::panel(
                     r.x,
                     r.y,
                     r.w,
                     r.h,
                     if active {
-                        theme.tab_highlight.with_alpha(0.24)
+                        theme.tab_highlight.with_alpha(0.22)
                     } else if hovered {
                         theme.tab_hover
                     } else {
                         theme.input_bg
                     },
                     6.0,
-                    if focus_ring { 1.8 } else { 1.0 },
+                    if active { 1.4 } else { 1.0 },
                     if active || hovered {
                         theme.tab_highlight
                     } else {
                         theme.input_border
                     },
                 ));
+                let lw = lbl.len() as f32 * (font_size * 0.54).max(7.2);
                 texts.push(TextSpan {
                     text: lbl.to_string(),
-                    x: r.x + 12.0,
-                    y: r.y + 4.0,
+                    x: r.x + ((r.w - lw) * 0.5).max(8.0),
+                    y: r.y + ((r.h - font_size) * 0.42).max(3.0),
                     color: if active || hovered {
                         theme.tab_highlight
                     } else {
@@ -654,31 +731,141 @@ pub(crate) fn render_overlay(
                     max_width: None,
                 });
             }
-            for (src, rect) in [
-                (&cfg.base_url, layout.base_url),
-                (&cfg.model, layout.model),
-                (&cfg.api_key, layout.api_key),
-                (&cfg.context_lines, layout.context_lines),
-                (&cfg.temperature, layout.temperature),
-                (&cfg.max_tokens, layout.max_tokens),
-                (&cfg.system_prompt, layout.system_prompt),
-            ] {
-                let mut inp = src.clone();
-                inp.rect = rect;
-                let fr = inp.render(theme, font_size);
-                quads.extend(fr.quads);
-                texts.extend(texts_to_spans(fr.texts));
+
+            if cfg.tab == 0 {
+                // API Provider 页：OpenAI / Anthropic 切换 + Base URL / Model / API Key / 三栏参数 / System Prompt
+                for (idx, hover_id, (lbl, r)) in [
+                    (0usize, 0usize, ("OpenAI Compatible", layout.openai)),
+                    (1usize, 1usize, ("Anthropic Claude", layout.anthropic)),
+                ]
+                .into_iter()
+                {
+                    let active = cfg.provider_idx == idx;
+                    let hovered = cfg.hover_btn == Some(hover_id);
+                    let focus_ring = cfg.focus == 0 && active;
+                    quads.push(Quad::panel(
+                        r.x,
+                        r.y,
+                        r.w,
+                        r.h,
+                        if active {
+                            theme.tab_highlight.with_alpha(0.24)
+                        } else if hovered {
+                            theme.tab_hover
+                        } else {
+                            theme.input_bg
+                        },
+                        6.0,
+                        if focus_ring { 1.8 } else { 1.0 },
+                        if active || hovered {
+                            theme.tab_highlight
+                        } else {
+                            theme.input_border
+                        },
+                    ));
+                    texts.push(TextSpan {
+                        text: lbl.to_string(),
+                        x: r.x + 12.0,
+                        y: r.y + 4.0,
+                        color: if active || hovered {
+                            theme.tab_highlight
+                        } else {
+                            theme.tab_text
+                        },
+                        bold: active,
+                        max_width: None,
+                    });
+                }
+                for (src, rect) in [
+                    (&cfg.base_url, layout.base_url),
+                    (&cfg.model, layout.model),
+                    (&cfg.api_key, layout.api_key),
+                    (&cfg.context_lines, layout.context_lines),
+                    (&cfg.temperature, layout.temperature),
+                    (&cfg.max_tokens, layout.max_tokens),
+                    (&cfg.system_prompt, layout.system_prompt),
+                ] {
+                    let mut inp = src.clone();
+                    inp.rect = rect;
+                    let fr = inp.render(theme, font_size);
+                    quads.extend(fr.quads);
+                    texts.extend(texts_to_spans(fr.texts));
+                }
+            } else {
+                // Local ACP Agent 页：已发现智能体下拉框 + Rescan + 内置模型下拉框 + Command + Args + Context Lines + System Prompt
+                let mut agent_dd = cfg.acp_agent_dd.clone();
+                agent_dd.rect = layout.acp_agent_dd;
+                let afr = agent_dd.render_closed(theme);
+                quads.extend(afr.quads);
+                texts.extend(texts_to_spans(afr.texts));
+
+                let rs = layout.scan_acp;
+                let rs_hovered = cfg.hover_btn == Some(6);
+                quads.push(Quad::panel(
+                    rs.x,
+                    rs.y,
+                    rs.w,
+                    rs.h,
+                    if rs_hovered {
+                        theme.tab_hover
+                    } else {
+                        theme.tab_active
+                    },
+                    6.0,
+                    1.0,
+                    if rs_hovered {
+                        theme.tab_highlight
+                    } else {
+                        theme.dialog_border
+                    },
+                ));
+                let rlbl = "Rescan";
+                let rlw = rlbl.len() as f32 * (font_size * 0.56).max(7.5);
+                texts.push(TextSpan {
+                    text: rlbl.to_string(),
+                    x: rs.x + ((rs.w - rlw) * 0.5).max(4.0),
+                    y: rs.y + ((rs.h - font_size) * 0.42).max(2.0),
+                    color: if rs_hovered {
+                        theme.tab_highlight
+                    } else {
+                        theme.dialog_title
+                    },
+                    bold: false,
+                    max_width: None,
+                });
+
+                let mut model_dd = cfg.acp_model_dd.clone();
+                model_dd.rect = layout.acp_model_dd;
+                let mfr = model_dd.render_closed(theme);
+                quads.extend(mfr.quads);
+                texts.extend(texts_to_spans(mfr.texts));
+
+                let mut think_dd = cfg.acp_thinking_dd.clone();
+                think_dd.rect = layout.acp_thinking_dd;
+                let tfr = think_dd.render_closed(theme);
+                quads.extend(tfr.quads);
+                texts.extend(texts_to_spans(tfr.texts));
+
+                for (src, rect) in [
+                    (&cfg.base_url, layout.acp_cmd),
+                    (&cfg.model, layout.acp_args),
+                    (&cfg.context_lines, layout.acp_ctx_lines),
+                    (&cfg.system_prompt, layout.acp_sys_prompt),
+                ] {
+                    let mut inp = src.clone();
+                    inp.rect = rect;
+                    let fr = inp.render(theme, font_size);
+                    quads.extend(fr.quads);
+                    texts.extend(texts_to_spans(fr.texts));
+                }
             }
-            // 底部按钮行：Test | Cancel | Save
-            for (btn_idx, (lbl, r, is_primary)) in [
-                ("Save", layout.save, true),
-                ("Cancel", layout.cancel, false),
-                ("Test", layout.test, false),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let hover_id = btn_idx + 2; // 2=Save, 3=Cancel, 4=Test
+
+            // 底部按钮行：Test | Cancel | Save（左侧留白显示状态或快捷键提示，绝不重叠）
+            for (hover_id, lbl, r, is_primary) in [
+                (4usize, "Test", layout.test, false),
+                (3usize, "Cancel", layout.cancel, false),
+                (2usize, "Save", layout.save, true),
+            ] {
                 let hovered = cfg.hover_btn == Some(hover_id);
                 let bg = if is_primary {
                     if hovered {
@@ -721,13 +908,19 @@ pub(crate) fn render_overlay(
                     max_width: None,
                 });
             }
+            let footer_hint = if cfg.tab == 1 && !cfg.acp_status_msg.is_empty() {
+                cfg.acp_status_msg.clone()
+            } else {
+                "Tab: Next   Esc: Cancel".to_string()
+            };
+            let hint_max_w = (layout.test.x - x - pad - 12.0).max(80.0);
             texts.push(TextSpan {
-                text: "Tab: Next   Esc: Cancel".to_string(),
+                text: footer_hint,
                 x: x + pad,
                 y: layout.save.y + 5.0,
                 color: theme.section_label,
                 bold: false,
-                max_width: Some((layout.test.x - x - pad - 10.0).max(80.0)),
+                max_width: Some(hint_max_w),
             });
             (quads, texts)
         }
@@ -1303,8 +1496,10 @@ mod tests {
         let (cq, ct) = render_overlay(&Overlay::AiConfig(cfg), &theme(), 1024.0, 720.0, 16.0);
         assert!(cq.len() >= 8);
         assert!(ct.iter().any(|t| t.text.contains("AI Provider Settings")));
-        assert!(ct.iter().any(|t| t.text.contains("OpenAI Compatible")));
-        assert!(ct.iter().any(|t| t.text.contains("Anthropic Claude")));
+        assert!(ct.iter().any(|t| t.text.contains("OpenAI")));
+        assert!(ct.iter().any(|t| t.text.contains("Anthropic")));
+        assert!(ct.iter().any(|t| t.text.contains("Local ACP Agent")));
+        assert!(ct.iter().any(|t| t.text.contains("API Provider")));
     }
 
     #[test]
@@ -1350,6 +1545,10 @@ mod tests {
 
 pub(crate) struct AiConfigLayout {
     pub panel: tether_ui::Rect,
+    pub active_switch: tether_ui::Rect,
+    pub tab_api: tether_ui::Rect,
+    pub tab_acp: tether_ui::Rect,
+    // API tab
     pub openai: tether_ui::Rect,
     pub anthropic: tether_ui::Rect,
     pub base_url: tether_ui::Rect,
@@ -1359,38 +1558,78 @@ pub(crate) struct AiConfigLayout {
     pub temperature: tether_ui::Rect,
     pub max_tokens: tether_ui::Rect,
     pub system_prompt: tether_ui::Rect,
+    // Local ACP tab
+    pub acp_agent_dd: tether_ui::Rect,
+    pub scan_acp: tether_ui::Rect,
+    pub acp_model_dd: tether_ui::Rect,
+    pub acp_thinking_dd: tether_ui::Rect,
+    pub acp_cmd: tether_ui::Rect,
+    pub acp_args: tether_ui::Rect,
+    pub acp_ctx_lines: tether_ui::Rect,
+    pub acp_sys_prompt: tether_ui::Rect,
+    // Footer
     pub test: tether_ui::Rect,
     pub cancel: tether_ui::Rect,
     pub save: tether_ui::Rect,
 }
 
-/// 统一计算 `Overlay::AiConfig` 的弹窗、双协议胶囊、7 个输入框与底部 `Test`/`Cancel`/`Save` 按钮矩形。
+/// 统一计算 `Overlay::AiConfig` 双 Tab（API Provider / Local ACP Agent）全部控件矩形。
 pub(crate) fn ai_config_layout(sw: f32, sh: f32) -> AiConfigLayout {
-    let w = (sw * 0.60).clamp(500.0, 640.0);
-    let h = 428.0_f32.min((sh - 32.0).max(360.0));
+    let w = (sw * 0.68).clamp(520.0, 680.0).min((sw - 24.0).max(460.0));
+    let h = 452.0_f32.min((sh - 32.0).max(380.0));
     let x = (sw - w) * 0.5;
     let y = (sh - h) * 0.5;
     let pad = 20.0;
     let panel = tether_ui::Rect::new(x, y, w, h);
-
-    let chip_w = (w - pad * 2.0 - 10.0) * 0.5;
-    let chip_y = y + 70.0;
-    let openai = tether_ui::Rect::new(x + pad, chip_y, chip_w, 28.0);
-    let anthropic = tether_ui::Rect::new(x + pad + chip_w + 10.0, chip_y, chip_w, 28.0);
-
     let field_w = w - pad * 2.0;
-    let base_url = tether_ui::Rect::new(x + pad, y + 120.0, field_w, 28.0);
-    let model = tether_ui::Rect::new(x + pad, y + 174.0, field_w, 28.0);
-    let api_key = tether_ui::Rect::new(x + pad, y + 228.0, field_w, 28.0);
+
+    // 标题栏右侧 Active Backend Switch 开关
+    let switch_w = 166.0_f32.min((field_w * 0.42).max(140.0));
+    let active_switch = tether_ui::Rect::new(x + w - pad - switch_w, y + 11.0, switch_w, 24.0);
+
+    // 顶部双 Tab
+    let tab_gap = 8.0;
+    let tab_w = (field_w - tab_gap) * 0.5;
+    let tab_y = y + 46.0;
+    let tab_api = tether_ui::Rect::new(x + pad, tab_y, tab_w, 28.0);
+    let tab_acp = tether_ui::Rect::new(x + pad + tab_w + tab_gap, tab_y, tab_w, 28.0);
+
+    // Tab 0: API Provider
+    let chip_gap = 10.0;
+    let chip_w = (field_w - chip_gap) * 0.5;
+    let chip_y = y + 88.0;
+    let openai = tether_ui::Rect::new(x + pad, chip_y, chip_w, 28.0);
+    let anthropic = tether_ui::Rect::new(x + pad + chip_w + chip_gap, chip_y, chip_w, 28.0);
+
+    let base_url = tether_ui::Rect::new(x + pad, y + 140.0, field_w, 28.0);
+    let model = tether_ui::Rect::new(x + pad, y + 194.0, field_w, 28.0);
+    let api_key = tether_ui::Rect::new(x + pad, y + 248.0, field_w, 28.0);
 
     let tri_gap = 10.0;
     let tri_w = (field_w - tri_gap * 2.0) / 3.0;
-    let tri_y = y + 282.0;
+    let tri_y = y + 302.0;
     let context_lines = tether_ui::Rect::new(x + pad, tri_y, tri_w, 28.0);
     let temperature = tether_ui::Rect::new(x + pad + tri_w + tri_gap, tri_y, tri_w, 28.0);
     let max_tokens = tether_ui::Rect::new(x + pad + (tri_w + tri_gap) * 2.0, tri_y, tri_w, 28.0);
 
-    let system_prompt = tether_ui::Rect::new(x + pad, y + 336.0, field_w, 28.0);
+    let system_prompt = tether_ui::Rect::new(x + pad, y + 356.0, field_w, 28.0);
+
+    // Tab 1: Local ACP Agent
+    let rescan_w = 84.0;
+    let acp_agent_dd = tether_ui::Rect::new(x + pad, y + 104.0, field_w - rescan_w - 8.0, 28.0);
+    let scan_acp = tether_ui::Rect::new(x + pad + field_w - rescan_w, y + 104.0, rescan_w, 28.0);
+    let think_w = 138.0_f32.min((field_w * 0.34).max(116.0));
+    let acp_model_dd = tether_ui::Rect::new(x + pad, y + 158.0, field_w - think_w - 8.0, 28.0);
+    let acp_thinking_dd = tether_ui::Rect::new(x + pad + field_w - think_w, y + 158.0, think_w, 28.0);
+    let acp_cmd = tether_ui::Rect::new(x + pad, y + 212.0, field_w, 28.0);
+    let acp_args = tether_ui::Rect::new(x + pad, y + 266.0, field_w, 28.0);
+    let acp_ctx_lines = tether_ui::Rect::new(x + pad, y + 320.0, tri_w, 28.0);
+    let acp_sys_prompt = tether_ui::Rect::new(
+        x + pad + tri_w + 10.0,
+        y + 320.0,
+        field_w - tri_w - 10.0,
+        28.0,
+    );
 
     let btn_h = 28.0;
     let btn_y = y + h - pad - btn_h;
@@ -1399,6 +1638,9 @@ pub(crate) fn ai_config_layout(sw: f32, sh: f32) -> AiConfigLayout {
     let test = tether_ui::Rect::new(cancel.x - 8.0 - 68.0, btn_y, 68.0, btn_h);
     AiConfigLayout {
         panel,
+        active_switch,
+        tab_api,
+        tab_acp,
         openai,
         anthropic,
         base_url,
@@ -1408,6 +1650,14 @@ pub(crate) fn ai_config_layout(sw: f32, sh: f32) -> AiConfigLayout {
         temperature,
         max_tokens,
         system_prompt,
+        acp_agent_dd,
+        scan_acp,
+        acp_model_dd,
+        acp_thinking_dd,
+        acp_cmd,
+        acp_args,
+        acp_ctx_lines,
+        acp_sys_prompt,
         test,
         cancel,
         save,

@@ -57,6 +57,21 @@ pub struct AiConfig {
     /// 可选自定义系统提示词（留空使用内置终端 Agent 提示词）
     #[serde(default)]
     pub system_prompt: String,
+    /// 智能体模式：`"api"`（默认远程 HTTP API）| `"acp"`（本地 ACP 协议智能体）
+    #[serde(default = "default_ai_agent_mode")]
+    pub agent_mode: String,
+    /// 本地 ACP 智能体可执行文件路径
+    #[serde(default)]
+    pub acp_command: String,
+    /// 本地 ACP 智能体启动参数
+    #[serde(default)]
+    pub acp_args: Vec<String>,
+    /// 本地 ACP 智能体选中的模型（`"default"` 或为空表示使用智能体默认模型）
+    #[serde(default)]
+    pub acp_model: String,
+    /// 本地 ACP 智能体思考强度 / Reasoning Effort（`"default"` | `"low"` | `"medium"` | `"high"` | `"xhigh"`）
+    #[serde(default)]
+    pub acp_reasoning_effort: String,
 }
 
 impl Default for AiConfig {
@@ -70,8 +85,17 @@ impl Default for AiConfig {
             temperature: default_ai_temperature(),
             max_tokens: default_ai_max_tokens(),
             system_prompt: String::new(),
+            agent_mode: default_ai_agent_mode(),
+            acp_command: String::new(),
+            acp_args: Vec::new(),
+            acp_model: String::new(),
+            acp_reasoning_effort: String::new(),
         }
     }
+}
+
+fn default_ai_agent_mode() -> String {
+    "api".to_string()
 }
 
 fn default_ai_context_lines() -> usize {

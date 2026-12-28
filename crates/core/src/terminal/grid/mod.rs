@@ -347,6 +347,11 @@ impl Grid {
         if !state.alt_screen && old_cols != new_cols && old_cols > 0 && new_cols > 0 {
             // Soft-wrap Reflow：联合 scrollback 与当前屏，按 wrapped 标记还原逻辑行后统一按 new_cols 重排
             // （避免分屏/缩窄时滚入 scrollback 的历史行在恢复宽屏后仍停留在旧列宽断行）
+            // 同时精确追踪光标所在逻辑行与列偏移，确保缩放后 cursor_x/cursor_y 严格跟随原提示符！
+            let old_cursor_y = state.cursor_y.min(old_rows.saturating_sub(1));
+            let old_cursor_x = state.cursor_x.min(old_cols.saturating_sub(1));
+            let mut cursor_logical: Option<(usize, usize)> = None;
+
             let mut logical_lines: Vec<Vec<Cell>> = Vec::new();
             let mut current: Vec<Cell> = Vec::new();
 
@@ -381,25 +386,42 @@ impl Grid {
                 let start = row * old_cols;
                 let end = (start + old_cols).min(state.cells.len());
                 let slice = &state.cells[start..end];
+                if row == old_cursor_y {
+                    cursor_logical = Some((logical_lines.len(), current.len() + old_cursor_x));
+                }
                 let is_wrapped = state.wrapped_rows.get(row).copied().unwrap_or(false);
                 append_row(slice, is_wrapped, &mut current, &mut logical_lines);
             }
             if !current.is_empty() {
                 logical_lines.push(current);
             }
-            // 去掉末尾纯空逻辑行，避免无意义的滚动覆盖
-            while logical_lines.last().map_or(false, |l| l.is_empty()) {
+            // 去掉末尾纯空逻辑行，但绝不删掉光标所在行及其之前的行
+            let keep_min_len = cursor_logical.map(|(li, _)| li + 1).unwrap_or(0);
+            while logical_lines.len() > keep_min_len
+                && logical_lines.last().map_or(false, |l| l.is_empty())
+            {
                 logical_lines.pop();
             }
 
             let mut physical_rows: Vec<(Vec<Cell>, bool)> = Vec::new();
-            for line in logical_lines {
+            let mut new_cursor_phys_row: Option<usize> = None;
+            let mut new_cursor_x: usize = 0;
+
+            for (line_idx, line) in logical_lines.into_iter().enumerate() {
+                let is_cursor_line = cursor_logical.map_or(false, |(li, _)| li == line_idx);
+                let cursor_col = cursor_logical.map(|(_, col)| col).unwrap_or(0);
+
                 if line.is_empty() {
+                    if is_cursor_line {
+                        new_cursor_phys_row = Some(physical_rows.len());
+                        new_cursor_x = cursor_col.min(new_cols.saturating_sub(1));
+                    }
                     physical_rows.push((vec![blank; new_cols], false));
                     continue;
                 }
                 let mut idx = 0;
                 while idx < line.len() {
+                    let row_start = idx;
                     let mut row_buf = vec![blank; new_cols];
                     let mut col = 0;
                     while idx < line.len() && col < new_cols {
@@ -431,6 +453,19 @@ impl Grid {
                         }
                     }
                     let wrapped = idx < line.len();
+                    if is_cursor_line && new_cursor_phys_row.is_none() {
+                        if cursor_col >= row_start && (cursor_col < idx || !wrapped) {
+                            let rel = cursor_col - row_start;
+                            if rel >= new_cols && !wrapped {
+                                // 光标原本在逻辑行尾空白处，且新行恰好排满：落到下一空行第 0 列或本行末尾
+                                new_cursor_phys_row = Some(physical_rows.len());
+                                new_cursor_x = new_cols.saturating_sub(1);
+                            } else {
+                                new_cursor_phys_row = Some(physical_rows.len());
+                                new_cursor_x = rel.min(new_cols.saturating_sub(1));
+                            }
+                        }
+                    }
                     physical_rows.push((row_buf, wrapped));
                 }
             }
@@ -450,6 +485,13 @@ impl Grid {
                 new_wrapped[r] = wrapped;
             }
             state.wrapped_rows = new_wrapped;
+            if let Some(phys_r) = new_cursor_phys_row {
+                state.cursor_y = phys_r.saturating_sub(overflow).min(new_rows.saturating_sub(1));
+                state.cursor_x = new_cursor_x.min(new_cols.saturating_sub(1));
+            } else {
+                state.cursor_x = state.cursor_x.min(new_cols.saturating_sub(1));
+                state.cursor_y = state.cursor_y.min(new_rows.saturating_sub(1));
+            }
         } else {
             // 逐行 slice copy，比嵌套 for 循环快（memcpy vs 逐元素赋值）
             for row in 0..copy_rows {
@@ -463,11 +505,11 @@ impl Grid {
                 new_wrapped[row] = state.wrapped_rows.get(row).copied().unwrap_or(false);
             }
             state.wrapped_rows = new_wrapped;
+            state.cursor_x = state.cursor_x.min(new_cols.saturating_sub(1));
+            state.cursor_y = state.cursor_y.min(new_rows.saturating_sub(1));
         }
 
         state.cells = new_cells;
-        state.cursor_x = state.cursor_x.min(new_cols.saturating_sub(1));
-        state.cursor_y = state.cursor_y.min(new_rows.saturating_sub(1));
         state.pending_wrap = false;
         state.scroll_top = 0;
         state.scroll_bottom = new_rows.saturating_sub(1);

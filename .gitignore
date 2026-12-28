@@ -1,6 +1,10 @@
 # Build & packaging artifacts
 /target
 /dist
+/android/build
+/android/keystore
+*.keystore
+*.jks
 
 # Runtime logs & local state (never commit secrets or host configs)
 /logs

@@ -1,0 +1,17 @@
+[package]
+name = "tether-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "tether_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+tether-core = { path = "../core" }
+russh-sftp = { workspace = true }
+tokio = { workspace = true }
+parking_lot = { workspace = true }
+jni-sys = "0.3"

@@ -4324,6 +4324,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tether-android"
+version = "0.1.0"
+dependencies = [
+ "jni-sys 0.3.1",
+ "parking_lot",
+ "russh-sftp",
+ "tether-core",
+ "tokio",
+]
+
+[[package]]
 name = "tether-core"
 version = "0.1.0"
 dependencies = [

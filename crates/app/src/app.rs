@@ -628,7 +628,43 @@ impl AppState {
     }
 
     fn open_ai_config(&mut self) {
-        self.app.overlay = Overlay::AiConfig(crate::overlay::AiConfigState::from_config(&self.app.config.ai));
+        let st = crate::overlay::AiConfigState::from_config(&self.app.config.ai);
+        let should_probe = st.tab == 1 && !st.base_url.value.trim().is_empty();
+        self.app.overlay = Overlay::AiConfig(st);
+        if should_probe {
+            self.trigger_acp_model_discovery();
+        }
+    }
+
+    fn trigger_acp_model_discovery(&mut self) {
+        let (command, args) = if let Overlay::AiConfig(ref mut cfg) = self.app.overlay {
+            if cfg.tab != 1 {
+                return;
+            }
+            let cmd = cfg.base_url.value.trim().to_string();
+            if cmd.is_empty() {
+                return;
+            }
+            let args: Vec<String> = cfg
+                .model
+                .value
+                .split_whitespace()
+                .map(|s| s.to_string())
+                .collect();
+            cfg.acp_status_msg = "Querying models via ACP...".to_string();
+            (cmd, args)
+        } else {
+            return;
+        };
+        let tx = self.app.pending_tx.clone();
+        let w = self.app.window.clone();
+        tokio::spawn(async move {
+            let result = tether_core::ai::discover_acp_models(&command, &args, None).await;
+            let _ = tx.send(PendingMsg::AcpModelsReady { command, result });
+            if let Some(win) = w {
+                win.request_redraw();
+            }
+        });
     }
 
     fn save_ai_config(
@@ -641,16 +677,30 @@ impl AppState {
         temperature: String,
         max_tokens: String,
         system_prompt: String,
+        acp_model: String,
+        acp_reasoning_effort: String,
+        use_acp: bool,
     ) {
-        let provider = if provider_idx == 1 {
-            "anthropic"
+        self.app.config.ai.agent_mode = if use_acp { "acp" } else { "api" }.to_string();
+        if provider_idx == 2 {
+            self.app.config.ai.acp_command = base_url;
+            self.app.config.ai.acp_args = model
+                .split_whitespace()
+                .map(|s| s.to_string())
+                .collect();
+            self.app.config.ai.acp_model = acp_model;
+            self.app.config.ai.acp_reasoning_effort = acp_reasoning_effort;
         } else {
-            "openai"
+            let provider = if provider_idx == 1 {
+                "anthropic"
+            } else {
+                "openai"
+            }
+            .to_string();
+            self.app.config.ai.provider = provider;
+            self.app.config.ai.base_url = base_url;
+            self.app.config.ai.model = model;
         }
-        .to_string();
-        self.app.config.ai.provider = provider;
-        self.app.config.ai.base_url = base_url;
-        self.app.config.ai.model = model;
         if let Ok(n) = context_lines.trim().parse::<usize>() {
             self.app.config.ai.context_lines = n.min(500);
         }
@@ -684,13 +734,32 @@ impl AppState {
                 *sig_arc.lock() = read_config_file_sig();
             }
         });
-        self.app.overlay = Overlay::Toast {
-            message: format!(
-                "Saved AI config: {} / {} (ctx={} lines)",
+        let toast_msg = if self.app.config.ai.agent_mode.eq_ignore_ascii_case("acp") {
+            let bin = std::path::Path::new(&self.app.config.ai.acp_command)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&self.app.config.ai.acp_command);
+            let m = if self.app.config.ai.acp_model.trim().is_empty() {
+                "default"
+            } else {
+                self.app.config.ai.acp_model.trim()
+            };
+            let th = if self.app.config.ai.acp_reasoning_effort.trim().is_empty() {
+                "default"
+            } else {
+                self.app.config.ai.acp_reasoning_effort.trim()
+            };
+            format!("Saved ACP: {bin} ({m}, think={th})")
+        } else {
+            format!(
+                "Saved API: {} / {} (ctx={})",
                 self.app.config.ai.provider,
                 self.app.config.ai.model,
                 self.app.config.ai.context_lines
-            ),
+            )
+        };
+        self.app.overlay = Overlay::Toast {
+            message: toast_msg,
             shown_at: std::time::Instant::now(),
         };
     }
@@ -716,10 +785,19 @@ impl AppState {
                 "{user_prompt}\n\nRecent terminal output:\n```\n{ctx_text}\n```"
             )
         };
-        let provider_name = format!(
-            "{} / {}",
-            self.app.config.ai.provider, self.app.config.ai.model
-        );
+        let provider_name = if self.app.config.ai.agent_mode.eq_ignore_ascii_case("acp") {
+            let m = if self.app.config.ai.acp_model.trim().is_empty() {
+                "default"
+            } else {
+                self.app.config.ai.acp_model.trim()
+            };
+            format!("acp / {} ({m})", self.app.config.ai.acp_command)
+        } else {
+            format!(
+                "{} / {}",
+                self.app.config.ai.provider, self.app.config.ai.model
+            )
+        };
         self.open_preview_pane_inline(
             format!("AI · {title}"),
             format!(
@@ -749,7 +827,22 @@ impl AppState {
         let w = self.app.window.clone();
         let req_title = title.to_string();
         tokio::spawn(async move {
-            match tether_core::ai::ask_ai(&cfg, &msgs, &shell_hint).await {
+            let result = if cfg.agent_mode.eq_ignore_ascii_case("acp") {
+                tether_core::ai::ask_acp_agent_with_model(
+                    &cfg.acp_command,
+                    &cfg.acp_args,
+                    Some(cfg.acp_model.as_str()),
+                    Some(cfg.acp_reasoning_effort.as_str()),
+                    None,
+                    &composed,
+                    &shell_hint,
+                    &cfg.system_prompt,
+                )
+                .await
+            } else {
+                tether_core::ai::ask_ai(&cfg, &msgs, &shell_hint).await
+            };
+            match result {
                 Ok(reply) => {
                     let _ = tx.send(PendingMsg::AiReplyReady {
                         title: req_title,
@@ -966,13 +1059,23 @@ impl AppState {
                 }
                 PendingMsg::AiError(err) => {
                     self.app.ai_busy = false;
+                    let hint = if err.contains("ResourcePoolNoMatchingBinding") {
+                        "The selected ACP model/thinking level has no available resource pool binding on the server right now. Try switching to another **Model** or **Thinking** level (e.g. `high` / `default`) in **AI Provider Settings -> Local ACP Agent**, or switch **Active: API**."
+                    } else if self.app.config.ai.agent_mode.eq_ignore_ascii_case("acp") {
+                        "Local ACP agent failed. Check its login/API key, pick another agent (e.g. `opencode`, `hermes-acp`, `agy`), or toggle **Active Backend** to **API Agent** in AI Provider Settings."
+                    } else {
+                        "Right-click -> **Configure AI Provider** to set your OpenAI / DeepSeek / Ollama / Anthropic endpoint and API key."
+                    };
                     self.open_preview_pane_inline(
                         "AI · Error",
-                        format!(
-                            "# AI Request Failed\n\n> {err}\n\nRight-click -> **Configure AI Provider** to set your OpenAI / DeepSeek / Ollama / Anthropic endpoint and API key."
-                        ),
+                        format!("# AI Request Failed\n\n> {err}\n\n{hint}"),
                         false,
                     );
+                }
+                PendingMsg::AcpModelsReady { command, result } => {
+                    if let Overlay::AiConfig(ref mut cfg) = self.app.overlay {
+                        cfg.apply_acp_models(&command, result);
+                    }
                 }
             }
         }
@@ -1764,6 +1867,8 @@ impl AppState {
             if key == KeyCode::KeyW {
                 self.close_active();
                 if self.app.tab_bar.tabs.is_empty() {
+                    self.app.renderer = None;
+                    self.app.window = None;
                     event_loop.exit();
                     return true;
                 }
@@ -1885,6 +1990,8 @@ impl ApplicationHandler for AppState {
     ) {
         match event {
             WindowEvent::CloseRequested => {
+                self.app.renderer = None;
+                self.app.window = None;
                 event_loop.exit();
             }
             WindowEvent::ModifiersChanged(modifiers) => {
@@ -2146,10 +2253,32 @@ impl ApplicationHandler for AppState {
                         let layout = frame_builder::ai_config_layout(sw, sh);
                         let px = position.x as f32;
                         let py = position.y as f32;
-                        cfg.hover_btn = if layout.openai.contains(px, py) {
+                        if cfg.tab == 1 {
+                            cfg.acp_agent_dd.rect = layout.acp_agent_dd;
+                            cfg.acp_model_dd.rect = layout.acp_model_dd;
+                            cfg.acp_thinking_dd.rect = layout.acp_thinking_dd;
+                            if cfg.acp_agent_dd.expanded {
+                                cfg.acp_agent_dd.handle_mouse_move(px, py);
+                            }
+                            if cfg.acp_model_dd.expanded {
+                                cfg.acp_model_dd.handle_mouse_move(px, py);
+                            }
+                            if cfg.acp_thinking_dd.expanded {
+                                cfg.acp_thinking_dd.handle_mouse_move(px, py);
+                            }
+                        }
+                        cfg.hover_btn = if layout.active_switch.contains(px, py) {
+                            Some(8)
+                        } else if layout.tab_api.contains(px, py) {
+                            Some(7)
+                        } else if layout.tab_acp.contains(px, py) {
+                            Some(5)
+                        } else if cfg.tab == 0 && layout.openai.contains(px, py) {
                             Some(0)
-                        } else if layout.anthropic.contains(px, py) {
+                        } else if cfg.tab == 0 && layout.anthropic.contains(px, py) {
                             Some(1)
+                        } else if cfg.tab == 1 && layout.scan_acp.contains(px, py) {
+                            Some(6)
                         } else if layout.save.contains(px, py) {
                             Some(2)
                         } else if layout.cancel.contains(px, py) {
@@ -2206,6 +2335,8 @@ impl ApplicationHandler for AppState {
                                 {
                                     self.close_tab_by_id(tab_id);
                                     if self.app.tab_bar.tabs.is_empty() {
+                                        self.app.renderer = None;
+                                        self.app.window = None;
                                         event_loop.exit();
                                         return;
                                     }
@@ -2809,52 +2940,142 @@ impl ApplicationHandler for AppState {
                             let layout = frame_builder::ai_config_layout(sw, sh);
                             let px = pos.x as f32;
                             let py = pos.y as f32;
-                            if layout.openai.contains(px, py) {
+                            // 优先处理展开的下拉框弹窗点击（确保顶层菜单不被穿透）
+                            let mut need_acp_probe = false;
+                            if cfg.tab == 1 && cfg.acp_agent_dd.expanded {
+                                cfg.acp_agent_dd.rect = layout.acp_agent_dd;
+                                match cfg.acp_agent_dd.handle_click(px, py) {
+                                    tether_ui::DropdownEvent::Changed(idx) => {
+                                        cfg.select_acp_agent(idx);
+                                        need_acp_probe = true;
+                                    }
+                                    tether_ui::DropdownEvent::Toggled
+                                    | tether_ui::DropdownEvent::Closed => {
+                                        return;
+                                    }
+                                    tether_ui::DropdownEvent::None => {}
+                                }
+                            }
+                            if need_acp_probe {
+                                self.trigger_acp_model_discovery();
+                                return;
+                            }
+                            if cfg.tab == 1 && cfg.acp_model_dd.expanded {
+                                cfg.acp_model_dd.rect = layout.acp_model_dd;
+                                match cfg.acp_model_dd.handle_click(px, py) {
+                                    tether_ui::DropdownEvent::Changed(_)
+                                    | tether_ui::DropdownEvent::Toggled
+                                    | tether_ui::DropdownEvent::Closed => {
+                                        return;
+                                    }
+                                    tether_ui::DropdownEvent::None => {}
+                                }
+                            }
+                            if cfg.tab == 1 && cfg.acp_thinking_dd.expanded {
+                                cfg.acp_thinking_dd.rect = layout.acp_thinking_dd;
+                                match cfg.acp_thinking_dd.handle_click(px, py) {
+                                    tether_ui::DropdownEvent::Changed(_)
+                                    | tether_ui::DropdownEvent::Toggled
+                                    | tether_ui::DropdownEvent::Closed => {
+                                        return;
+                                    }
+                                    tether_ui::DropdownEvent::None => {}
+                                }
+                            }
+                            if layout.active_switch.contains(px, py) {
+                                cfg.toggle_active_backend();
+                            } else if layout.tab_api.contains(px, py) {
+                                cfg.set_tab(0);
+                            } else if layout.tab_acp.contains(px, py) {
+                                cfg.set_tab(1);
+                                self.trigger_acp_model_discovery();
+                                return;
+                            } else if cfg.tab == 0 && layout.openai.contains(px, py) {
                                 cfg.set_provider(0);
                                 cfg.focus = 0;
                                 cfg.sync_focus();
-                            } else if layout.anthropic.contains(px, py) {
+                            } else if cfg.tab == 0 && layout.anthropic.contains(px, py) {
                                 cfg.set_provider(1);
                                 cfg.focus = 0;
                                 cfg.sync_focus();
-                            } else if layout.base_url.contains(px, py) {
+                            } else if cfg.tab == 1 && layout.acp_agent_dd.contains(px, py) {
+                                cfg.acp_model_dd.close();
+                                cfg.acp_thinking_dd.close();
+                                cfg.acp_agent_dd.rect = layout.acp_agent_dd;
+                                let _ = cfg.acp_agent_dd.handle_click(px, py);
+                            } else if cfg.tab == 1 && layout.acp_model_dd.contains(px, py) {
+                                cfg.acp_agent_dd.close();
+                                cfg.acp_thinking_dd.close();
+                                cfg.acp_model_dd.rect = layout.acp_model_dd;
+                                let _ = cfg.acp_model_dd.handle_click(px, py);
+                            } else if cfg.tab == 1 && layout.acp_thinking_dd.contains(px, py) {
+                                cfg.acp_agent_dd.close();
+                                cfg.acp_model_dd.close();
+                                cfg.acp_thinking_dd.rect = layout.acp_thinking_dd;
+                                let _ = cfg.acp_thinking_dd.handle_click(px, py);
+                            } else if cfg.tab == 1 && layout.scan_acp.contains(px, py) {
+                                cfg.close_popups();
+                                let _ = cfg.scan_acp_agents(false);
+                                self.trigger_acp_model_discovery();
+                                return;
+                            } else if cfg.tab == 1 && layout.acp_cmd.contains(px, py) {
+                                cfg.focus = 1;
+                                cfg.sync_focus();
+                                cfg.base_url.rect = layout.acp_cmd;
+                                let _ = cfg.base_url.handle_click(px, py);
+                            } else if cfg.tab == 1 && layout.acp_args.contains(px, py) {
+                                cfg.focus = 2;
+                                cfg.sync_focus();
+                                cfg.model.rect = layout.acp_args;
+                                let _ = cfg.model.handle_click(px, py);
+                            } else if cfg.tab == 1 && layout.acp_ctx_lines.contains(px, py) {
+                                cfg.focus = 4;
+                                cfg.sync_focus();
+                                cfg.context_lines.rect = layout.acp_ctx_lines;
+                                let _ = cfg.context_lines.handle_click(px, py);
+                            } else if cfg.tab == 1 && layout.acp_sys_prompt.contains(px, py) {
+                                cfg.focus = 7;
+                                cfg.sync_focus();
+                                cfg.system_prompt.rect = layout.acp_sys_prompt;
+                                let _ = cfg.system_prompt.handle_click(px, py);
+                            } else if cfg.tab == 0 && layout.base_url.contains(px, py) {
                                 cfg.focus = 1;
                                 cfg.sync_focus();
                                 cfg.base_url.rect = layout.base_url;
                                 let _ = cfg.base_url.handle_click(px, py);
-                            } else if layout.model.contains(px, py) {
+                            } else if cfg.tab == 0 && layout.model.contains(px, py) {
                                 cfg.focus = 2;
                                 cfg.sync_focus();
                                 cfg.model.rect = layout.model;
                                 let _ = cfg.model.handle_click(px, py);
-                            } else if layout.api_key.contains(px, py) {
+                            } else if cfg.tab == 0 && layout.api_key.contains(px, py) {
                                 cfg.focus = 3;
                                 cfg.sync_focus();
                                 cfg.api_key.rect = layout.api_key;
                                 let _ = cfg.api_key.handle_click(px, py);
-                            } else if layout.context_lines.contains(px, py) {
+                            } else if cfg.tab == 0 && layout.context_lines.contains(px, py) {
                                 cfg.focus = 4;
                                 cfg.sync_focus();
                                 cfg.context_lines.rect = layout.context_lines;
                                 let _ = cfg.context_lines.handle_click(px, py);
-                            } else if layout.temperature.contains(px, py) {
+                            } else if cfg.tab == 0 && layout.temperature.contains(px, py) {
                                 cfg.focus = 5;
                                 cfg.sync_focus();
                                 cfg.temperature.rect = layout.temperature;
                                 let _ = cfg.temperature.handle_click(px, py);
-                            } else if layout.max_tokens.contains(px, py) {
+                            } else if cfg.tab == 0 && layout.max_tokens.contains(px, py) {
                                 cfg.focus = 6;
                                 cfg.sync_focus();
                                 cfg.max_tokens.rect = layout.max_tokens;
                                 let _ = cfg.max_tokens.handle_click(px, py);
-                            } else if layout.system_prompt.contains(px, py) {
+                            } else if cfg.tab == 0 && layout.system_prompt.contains(px, py) {
                                 cfg.focus = 7;
                                 cfg.sync_focus();
                                 cfg.system_prompt.rect = layout.system_prompt;
                                 let _ = cfg.system_prompt.handle_click(px, py);
                             } else if layout.save.contains(px, py) {
                                 let vals = (
-                                    cfg.provider_idx,
+                                    if cfg.tab == 1 { 2 } else { cfg.provider_idx },
                                     cfg.base_url.value.trim().to_string(),
                                     cfg.model.value.trim().to_string(),
                                     cfg.api_key.value.trim().to_string(),
@@ -2862,13 +3083,17 @@ impl ApplicationHandler for AppState {
                                     cfg.temperature.value.clone(),
                                     cfg.max_tokens.value.clone(),
                                     cfg.system_prompt.value.clone(),
+                                    cfg.acp_model_dd.selected_value().to_string(),
+                                    cfg.acp_thinking_dd.selected_value().to_string(),
+                                    cfg.use_acp,
                                 );
                                 self.save_ai_config(
                                     vals.0, vals.1, vals.2, vals.3, vals.4, vals.5, vals.6, vals.7,
+                                    vals.8, vals.9, vals.10,
                                 );
                             } else if layout.test.contains(px, py) {
                                 let vals = (
-                                    cfg.provider_idx,
+                                    if cfg.tab == 1 { 2 } else { cfg.provider_idx },
                                     cfg.base_url.value.trim().to_string(),
                                     cfg.model.value.trim().to_string(),
                                     cfg.api_key.value.trim().to_string(),
@@ -2876,9 +3101,13 @@ impl ApplicationHandler for AppState {
                                     cfg.temperature.value.clone(),
                                     cfg.max_tokens.value.clone(),
                                     cfg.system_prompt.value.clone(),
+                                    cfg.acp_model_dd.selected_value().to_string(),
+                                    cfg.acp_thinking_dd.selected_value().to_string(),
+                                    cfg.use_acp,
                                 );
                                 self.save_ai_config(
                                     vals.0, vals.1, vals.2, vals.3, vals.4, vals.5, vals.6, vals.7,
+                                    vals.8, vals.9, vals.10,
                                 );
                                 self.start_ai_request(
                                     "AI Connection Test",
@@ -2950,6 +3179,8 @@ impl ApplicationHandler for AppState {
                                             }
                                         }
                                         WinBtn::Close => {
+                                            self.app.renderer = None;
+                                            self.app.window = None;
                                             event_loop.exit();
                                             return;
                                         }
@@ -2961,6 +3192,8 @@ impl ApplicationHandler for AppState {
                                 {
                                     self.close_tab_by_id(closed_tab_id);
                                     if self.app.tab_bar.tabs.is_empty() {
+                                        self.app.renderer = None;
+                                        self.app.window = None;
                                         event_loop.exit();
                                         return;
                                     }
@@ -2991,6 +3224,8 @@ impl ApplicationHandler for AppState {
                                         tether_ui::TabBarAction::CloseTab => {
                                             self.close_active();
                                             if self.app.tab_bar.tabs.is_empty() {
+                                                self.app.renderer = None;
+                                                self.app.window = None;
                                                 event_loop.exit();
                                                 return;
                                             }
@@ -3073,12 +3308,23 @@ impl ApplicationHandler for AppState {
                     if pos.x as f32 >= divider_x && pos.y as f32 >= TAB_BAR_HEIGHT {
                         let lines: f32 = match delta {
                             winit::event::MouseScrollDelta::LineDelta(_x, y) => y,
-                            winit::event::MouseScrollDelta::PixelDelta(p) => p.y as f32,
+                            winit::event::MouseScrollDelta::PixelDelta(p) => {
+                                (p.y / 24.0) as f32
+                            }
                         };
                         if lines != 0.0 {
-                            let content_h = (panel_rect.h - PREVIEW_HEADER_H).max(1.0);
                             if let Some(pane) = self.app.preview_pane.as_mut() {
-                                pane.view.on_wheel(lines, panel_rect.w, content_h);
+                                let is_ai_pane = pane.title.starts_with("AI ");
+                                let has_cmd = pane.proposed_cmd.is_some();
+                                let ai_input_reserve = if is_ai_pane { 44.0 } else { 0.0 };
+                                let cmd_reserve = if has_cmd { 74.0 } else { 0.0 };
+                                let content_h = (panel_rect.h
+                                    - PREVIEW_HEADER_H
+                                    - cmd_reserve
+                                    - ai_input_reserve)
+                                    .max(1.0);
+                                // winit 向下滚轮为负值，MermaidView::on_wheel 约定正值向下滚
+                                pane.view.on_wheel(-lines, panel_rect.w, content_h);
                             }
                             if let Some(window) = &self.app.window {
                                 window.request_redraw();
@@ -3090,7 +3336,7 @@ impl ApplicationHandler for AppState {
                 if self.app.is_active_mermaid() {
                     let lines: f32 = match delta {
                         winit::event::MouseScrollDelta::LineDelta(_x, y) => y,
-                        winit::event::MouseScrollDelta::PixelDelta(p) => p.y as f32,
+                        winit::event::MouseScrollDelta::PixelDelta(p) => (p.y / 24.0) as f32,
                     };
                     if lines != 0.0 {
                         let sw = self.app.window_size.width as f32;
@@ -3105,7 +3351,8 @@ impl ApplicationHandler for AppState {
                                 .iter_mut()
                                 .find(|t| t.tab_id == tid)
                             {
-                                mt.view.on_wheel(lines, sw, area_h);
+                                // winit 向下滚轮为负值，MermaidView::on_wheel 约定正值向下滚
+                                mt.view.on_wheel(-lines, sw, area_h);
                                 if let Some(window) = &self.app.window {
                                     window.request_redraw();
                                 }
@@ -3389,7 +3636,11 @@ impl ApplicationHandler for AppState {
                     }
                     Overlay::AiConfig(ref mut cfg) => {
                         if let Key::Named(NamedKey::Escape) = event.logical_key {
-                            self.app.overlay = Overlay::Hidden;
+                            if cfg.has_open_popup() {
+                                cfg.close_popups();
+                            } else {
+                                self.app.overlay = Overlay::Hidden;
+                            }
                             if let Some(window) = &self.app.window {
                                 window.request_redraw();
                             }
@@ -3409,7 +3660,7 @@ impl ApplicationHandler for AppState {
                         }
                         if let Key::Named(NamedKey::Enter) = event.logical_key {
                             let vals = (
-                                cfg.provider_idx,
+                                if cfg.tab == 1 { 2 } else { cfg.provider_idx },
                                 cfg.base_url.value.trim().to_string(),
                                 cfg.model.value.trim().to_string(),
                                 cfg.api_key.value.trim().to_string(),
@@ -3417,9 +3668,13 @@ impl ApplicationHandler for AppState {
                                 cfg.temperature.value.clone(),
                                 cfg.max_tokens.value.clone(),
                                 cfg.system_prompt.value.clone(),
+                                cfg.acp_model_dd.selected_value().to_string(),
+                                cfg.acp_thinking_dd.selected_value().to_string(),
+                                cfg.use_acp,
                             );
                             self.save_ai_config(
                                 vals.0, vals.1, vals.2, vals.3, vals.4, vals.5, vals.6, vals.7,
+                                vals.8, vals.9, vals.10,
                             );
                             if let Some(window) = &self.app.window {
                                 window.request_redraw();

@@ -19,6 +19,7 @@ pub enum DropdownEvent {
 }
 
 /// 下拉选择框组件。
+#[derive(Clone)]
 pub struct Dropdown {
     pub label: String,
     pub options: Vec<String>,

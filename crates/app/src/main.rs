@@ -242,7 +242,10 @@ fn main() -> Result<()> {
 
     app.run()?;
 
-    Ok(())
+    // 显式后台关闭 Tokio runtime 并立即退出进程，避免被阻塞在 ConPTY 同步 ReadFile 的
+    // 后台读线程拖住导致关闭窗口后进程驻留无法退出。
+    runtime.shutdown_background();
+    std::process::exit(0);
 }
 
 /// 解析 `user@host[:port]` 格式。
