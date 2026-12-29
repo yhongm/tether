@@ -8,7 +8,7 @@ param(
     [string]$StorePass = "android",
     [string]$KeyAlias = "tetherdebug",
     [string]$KeyPass = "android",
-    [string]$VersionName = "0.1.16"
+    [string]$VersionName = "0.1.17"
 )
 
 $ErrorActionPreference = "Stop"

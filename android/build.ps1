@@ -110,7 +110,7 @@ if (-not (Test-Path $Keystore)) {
     Write-Host "Reusing persistent keystore: $Keystore"
 }
 
-$FinalApk = "$OutDir\Tether-0.1.16-arm64-v8a.apk"
+$FinalApk = "$OutDir\Tether-0.1.17-arm64-v8a.apk"
 & "$BuildTools\apksigner.bat" sign --ks $Keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias tetherdebug --out $FinalApk $AlignedApk
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

@@ -97,6 +97,17 @@ public class TerminalActivity extends Activity {
     private TerminalView termView;
     private View topBarView;
     private View toolbarScrollView;
+    private LinearLayout inlinePreviewBox;
+    private TextView inlinePreviewTitle;
+    private LinearLayout inlinePreviewContent;
+    private LinearLayout inlineCmdBar;
+    private TextView inlineCmdLabel;
+    private TextView inlineCmdText;
+    private Button inlineCmdRunBtn;
+    private Button inlineExpandBtn;
+    private String inlineMarkdown = "";
+    private String inlineProposedCmd = "";
+    private boolean inlinePreviewExpanded = false;
     private BuiltInKeyboard builtInKb;
     private boolean builtInKbVisible = true;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -277,6 +288,34 @@ public class TerminalActivity extends Activity {
         aiBtn.setOnClickListener(v -> showAiPromptDialog());
         topBar.addView(aiBtn);
 
+        Button mdBtn = new Button(this);
+        mdBtn.setText("MD");
+        mdBtn.setAllCaps(false);
+        mdBtn.setTextColor(theme.green);
+        mdBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        mdBtn.setBackground(roundBg(COL_BTN, 6));
+        mdBtn.setMinWidth(0);
+        mdBtn.setMinimumWidth(0);
+        mdBtn.setMinHeight(0);
+        mdBtn.setMinimumHeight(0);
+        mdBtn.setPadding(dp(7), dp(4), dp(7), dp(4));
+        LinearLayout.LayoutParams mdbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mdbLp.leftMargin = dp(5);
+        mdBtn.setLayoutParams(mdbLp);
+        mdBtn.setOnClickListener(v -> {
+            if (inlinePreviewBox != null && inlinePreviewBox.getVisibility() == View.VISIBLE) {
+                hideInlinePreview();
+            } else {
+                String src = termView != null ? termView.extractVisibleText().trim() : "";
+                if (src.isEmpty() || (!src.contains("```") && !src.contains("# ") && !src.contains("flowchart") && !src.contains("sequenceDiagram"))) {
+                    src = MarkdownRenderer.SAMPLE_MD;
+                }
+                showInlinePreview("MD · Mermaid", src, "", false);
+            }
+        });
+        topBar.addView(mdBtn);
+
         Button filesBtn = new Button(this);
         filesBtn.setText("文件");
         filesBtn.setAllCaps(false);
@@ -398,6 +437,109 @@ public class TerminalActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         termView.setLayoutParams(vLp);
         root.addView(termView);
+
+        // Collapsible in-terminal Markdown / Mermaid / AI preview panel (renders inside terminal, no extra window)
+        inlinePreviewBox = new LinearLayout(this);
+        inlinePreviewBox.setOrientation(LinearLayout.VERTICAL);
+        inlinePreviewBox.setBackgroundColor(theme.bg);
+        inlinePreviewBox.setVisibility(View.GONE);
+        inlinePreviewBox.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.9f));
+
+        View ipTopDiv = new View(this);
+        ipTopDiv.setBackgroundColor(theme.accent);
+        ipTopDiv.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        inlinePreviewBox.addView(ipTopDiv);
+
+        LinearLayout ipHeader = new LinearLayout(this);
+        ipHeader.setOrientation(LinearLayout.HORIZONTAL);
+        ipHeader.setGravity(Gravity.CENTER_VERTICAL);
+        ipHeader.setBackgroundColor(theme.bar);
+        ipHeader.setPadding(dp(10), dp(5), dp(8), dp(5));
+
+        inlinePreviewTitle = new TextView(this);
+        inlinePreviewTitle.setText("MD · Mermaid");
+        inlinePreviewTitle.setTextColor(theme.accent);
+        inlinePreviewTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        inlinePreviewTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        inlinePreviewTitle.setSingleLine(true);
+        inlinePreviewTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ipHeader.addView(inlinePreviewTitle);
+
+        inlineExpandBtn = MarkdownRenderer.makePill(this, "展开", theme.text, theme.surface);
+        LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        exLp.rightMargin = dp(5);
+        inlineExpandBtn.setLayoutParams(exLp);
+        inlineExpandBtn.setOnClickListener(v -> toggleInlinePreviewExpand());
+        ipHeader.addView(inlineExpandBtn);
+
+        Button ipEditBtn = MarkdownRenderer.makePill(this, "编辑", theme.accent, theme.surface);
+        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        eLp.rightMargin = dp(5);
+        ipEditBtn.setLayoutParams(eLp);
+        ipEditBtn.setOnClickListener(v -> showInlineEditDialog());
+        ipHeader.addView(ipEditBtn);
+
+        Button ipCopyBtn = MarkdownRenderer.makePill(this, "复制", theme.text, theme.surface);
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cLp.rightMargin = dp(5);
+        ipCopyBtn.setLayoutParams(cLp);
+        ipCopyBtn.setOnClickListener(v -> MarkdownRenderer.copyText(this, inlineMarkdown, "已复制 Markdown 原文"));
+        ipHeader.addView(ipCopyBtn);
+
+        Button ipCloseBtn = MarkdownRenderer.makePill(this, "×", theme.danger, theme.surface);
+        ipCloseBtn.setOnClickListener(v -> hideInlinePreview());
+        ipHeader.addView(ipCloseBtn);
+        inlinePreviewBox.addView(ipHeader);
+
+        ScrollView ipScroll = new ScrollView(this);
+        ipScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        inlinePreviewContent = new LinearLayout(this);
+        inlinePreviewContent.setOrientation(LinearLayout.VERTICAL);
+        inlinePreviewContent.setPadding(dp(12), dp(10), dp(12), dp(14));
+        ipScroll.addView(inlinePreviewContent);
+        inlinePreviewBox.addView(ipScroll);
+
+        // Optional AI proposed command bar inside inline preview
+        inlineCmdBar = new LinearLayout(this);
+        inlineCmdBar.setOrientation(LinearLayout.HORIZONTAL);
+        inlineCmdBar.setGravity(Gravity.CENTER_VERTICAL);
+        inlineCmdBar.setBackgroundColor(theme.bar);
+        inlineCmdBar.setPadding(dp(10), dp(6), dp(8), dp(6));
+        inlineCmdBar.setVisibility(View.GONE);
+
+        LinearLayout cmdCol = new LinearLayout(this);
+        cmdCol.setOrientation(LinearLayout.VERTICAL);
+        cmdCol.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        inlineCmdLabel = new TextView(this);
+        inlineCmdLabel.setText("AI 命令");
+        inlineCmdLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        inlineCmdLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        cmdCol.addView(inlineCmdLabel);
+        inlineCmdText = new TextView(this);
+        inlineCmdText.setTextColor(theme.text);
+        inlineCmdText.setTypeface(Typeface.MONOSPACE);
+        inlineCmdText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        inlineCmdText.setSingleLine(true);
+        cmdCol.addView(inlineCmdText);
+        inlineCmdBar.addView(cmdCol);
+
+        inlineCmdRunBtn = MarkdownRenderer.makePill(this, "执行", theme.bg, theme.accent);
+        inlineCmdRunBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        inlineCmdRunBtn.setOnClickListener(v -> {
+            if (!inlineProposedCmd.isEmpty()) {
+                sendRaw((inlineProposedCmd + "\n").getBytes(StandardCharsets.UTF_8));
+                Toast.makeText(this, "已发送到终端执行", Toast.LENGTH_SHORT).show();
+            }
+        });
+        inlineCmdBar.addView(inlineCmdRunBtn);
+        inlinePreviewBox.addView(inlineCmdBar);
+
+        root.addView(inlinePreviewBox);
 
         // Divider
         View div2 = new View(this);
@@ -626,23 +768,22 @@ public class TerminalActivity extends Activity {
                         runOnUiThread(() -> {
                             try {
                                 JSONObject obj = new JSONObject(raw);
-                                Intent it = new Intent(this, MarkdownPreviewActivity.class);
-                                it.putExtra(MarkdownPreviewActivity.EXTRA_SESSION_HANDLE, sessionHandle);
                                 if (obj.optBoolean("ok", false)) {
-                                    it.putExtra(MarkdownPreviewActivity.EXTRA_TITLE, "AI 分析");
-                                    it.putExtra(MarkdownPreviewActivity.EXTRA_MARKDOWN, obj.optString("markdown", ""));
                                     String cmd = obj.optString("proposedCmd", "");
-                                    if (!cmd.isEmpty() && !"null".equals(cmd)) {
-                                        it.putExtra(MarkdownPreviewActivity.EXTRA_PROPOSED_CMD, cmd);
-                                        it.putExtra(MarkdownPreviewActivity.EXTRA_IS_DANGEROUS, obj.optBoolean("isDangerous", false));
-                                    }
+                                    if ("null".equals(cmd)) cmd = "";
+                                    showInlinePreview(
+                                            "AI · 分析",
+                                            obj.optString("markdown", ""),
+                                            cmd,
+                                            obj.optBoolean("isDangerous", false));
                                 } else {
-                                    it.putExtra(MarkdownPreviewActivity.EXTRA_TITLE, "AI 错误");
-                                    it.putExtra(MarkdownPreviewActivity.EXTRA_MARKDOWN,
+                                    showInlinePreview(
+                                            "AI · 错误",
                                             "# AI 请求失败\n\n> " + obj.optString("error", "未知错误")
-                                                    + "\n\n请在主界面点击 **AI** 按钮配置接口地址与 API Key。");
+                                                    + "\n\n请在主界面点击 **AI** 按钮配置接口地址与 API Key。",
+                                            "",
+                                            false);
                                 }
-                                startActivity(it);
                             } catch (Exception e) {
                                 Toast.makeText(this, "AI 响应解析失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                             }
@@ -705,8 +846,90 @@ public class TerminalActivity extends Activity {
                 .show();
     }
 
+    private void showInlinePreview(String title, String md, String proposedCmd, boolean isDangerous) {
+        if (inlinePreviewBox == null) return;
+        inlineMarkdown = md == null ? "" : md;
+        inlineProposedCmd = proposedCmd == null ? "" : proposedCmd.trim();
+        inlinePreviewTitle.setText(title);
+        MarkdownRenderer.renderInto(this, inlinePreviewContent, inlineMarkdown, theme);
+        if (!inlineProposedCmd.isEmpty()) {
+            inlineCmdBar.setVisibility(View.VISIBLE);
+            inlineCmdLabel.setText(isDangerous ? "⚠ 高危建议命令" : "AI 建议命令");
+            inlineCmdLabel.setTextColor(isDangerous ? theme.danger : theme.accent);
+            inlineCmdText.setText(inlineProposedCmd);
+            inlineCmdRunBtn.setBackground(MarkdownRenderer.roundBg(
+                    this, isDangerous ? theme.danger : theme.accent, 6, 0, 0));
+        } else {
+            inlineCmdBar.setVisibility(View.GONE);
+        }
+        inlinePreviewExpanded = false;
+        inlineExpandBtn.setText("展开");
+        termView.setVisibility(View.VISIBLE);
+        termView.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
+        inlinePreviewBox.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.95f));
+        inlinePreviewBox.setVisibility(View.VISIBLE);
+        termView.post(() -> termView.syncRemoteSize());
+    }
+
+    private void toggleInlinePreviewExpand() {
+        if (inlinePreviewBox == null) return;
+        inlinePreviewExpanded = !inlinePreviewExpanded;
+        if (inlinePreviewExpanded) {
+            termView.setVisibility(View.GONE);
+            inlinePreviewBox.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
+            inlineExpandBtn.setText("分屏");
+        } else {
+            termView.setVisibility(View.VISIBLE);
+            termView.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
+            inlinePreviewBox.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.95f));
+            inlineExpandBtn.setText("展开");
+            termView.post(() -> termView.syncRemoteSize());
+        }
+    }
+
+    private void hideInlinePreview() {
+        if (inlinePreviewBox == null) return;
+        inlinePreviewBox.setVisibility(View.GONE);
+        inlinePreviewExpanded = false;
+        termView.setVisibility(View.VISIBLE);
+        termView.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
+        termView.post(() -> termView.syncRemoteSize());
+    }
+
+    private void showInlineEditDialog() {
+        EditText et = new EditText(this);
+        et.setText(inlineMarkdown);
+        et.setTextColor(theme.text);
+        et.setHintTextColor(theme.subtext);
+        et.setHint("粘贴 Markdown 或 Mermaid 内容...");
+        et.setTypeface(Typeface.MONOSPACE);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        et.setMinLines(8);
+        et.setMaxLines(16);
+        et.setGravity(Gravity.TOP | Gravity.START);
+        et.setPadding(dp(12), dp(12), dp(12), dp(12));
+        et.setBackgroundColor(theme.card);
+
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("终端内编辑 Markdown / Mermaid")
+                .setView(et)
+                .setPositiveButton("渲染预览", (d, w) -> showInlinePreview(
+                        inlinePreviewTitle.getText().toString(),
+                        et.getText().toString(),
+                        inlineProposedCmd,
+                        false))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void showTerminalLongPressMenu() {
-        String[] actions = new String[]{"选择文字复制", "复制全部可见内容", "粘贴剪贴板"};
+        String[] actions = new String[]{"选择文字复制", "复制全部可见内容", "粘贴剪贴板", "预览 Markdown / Mermaid"};
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("终端操作")
                 .setItems(actions, (d, which) -> {
@@ -719,8 +942,14 @@ public class TerminalActivity extends Activity {
                         } else {
                             copyToClipboard(text, "已复制全部可见内容");
                         }
-                    } else {
+                    } else if (which == 2) {
                         pasteFromClipboard();
+                    } else {
+                        String text = termView != null ? termView.extractVisibleText().trim() : "";
+                        if (text.isEmpty()) {
+                            text = MarkdownRenderer.SAMPLE_MD;
+                        }
+                        showInlinePreview("MD · Mermaid", text, "", false);
                     }
                 })
                 .setNegativeButton("取消", null)
